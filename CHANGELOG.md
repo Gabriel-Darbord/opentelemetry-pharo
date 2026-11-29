@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- A process keeps the current context it set while other processes set
+  theirs, or preempt it as it does. They all shared the table of current
+  contexts without a lock, so a process could read a context it had detached,
+  another process's or none, and in Pharo 10 an OpenTelemetry call could raise
+  `SubscriptOutOfBounds`. An image that loads this version over an earlier one
+  keeps the contexts its processes set.
+- In Pharo 10, the table of current contexts drops the context of a process
+  that ended once the process is collected. It kept every one.
+
 ## v1.4.0
 
 Follows OpenTelemetry specification v1.63.0.

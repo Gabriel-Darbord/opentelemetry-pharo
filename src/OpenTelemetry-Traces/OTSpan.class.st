@@ -124,7 +124,7 @@ OTSpan class >> currentContext: aContext [
 						           OTContext new ] ].
 	currentProcess := Processor activeProcess.
 	context isEmpty
-		ifTrue: [ self currentContextsByProcess removeKey: currentProcess ifAbsent: [ ] ]
+		ifTrue: [ self currentContextsByProcess removeKeyNow: currentProcess ifAbsent: [ ] ]
 		ifFalse: [ self currentContextsByProcess at: currentProcess put: context ].
 	^ context
 ]
@@ -132,7 +132,14 @@ OTSpan class >> currentContext: aContext [
 { #category : 'private' }
 OTSpan class >> currentContextsByProcess [
 
-	^ OTClassStateStore valueAt: #otCurrentContextsByProcess forClass: self ifAbsentPut: [ WeakIdentityKeyDictionary new ]
+	| table |
+	table := OTClassStateStore
+		         valueAt: #otCurrentContextsByProcess
+		         forClass: self
+		         ifAbsentPut: [ OTSynchronizedWeakIdentityKeyDictionary new ].
+	^ table class == OTSynchronizedWeakIdentityKeyDictionary
+		  ifTrue: [ table ]
+		  ifFalse: [ self replaceCurrentContextsByProcess ]
 ]
 
 { #category : 'private - logging' }
@@ -321,6 +328,20 @@ OTSpan class >> recordException: anException attributes: aCollection timestamp: 
 OTSpan class >> recordException: anException timestamp: aDateAndTime [
 
 	self current recordException: anException timestamp: aDateAndTime
+]
+
+{ #category : 'private' }
+OTSpan class >> replaceCurrentContextsByProcess [
+	"An image that ran an earlier version keeps the current contexts in a plain weak dictionary, which processes cannot share safely. Carry its entries over to a table they can share, once."
+
+	| replacement |
+	replacement := OTSynchronizedWeakIdentityKeyDictionary new.
+	^ OTClassStateStore valueAt: #otCurrentContextsByProcess forClass: self update: [ :table |
+			  table class == OTSynchronizedWeakIdentityKeyDictionary
+				  ifTrue: [ table ]
+				  ifFalse: [
+						  table ifNotNil: [ table keysAndValuesDo: [ :process :context | replacement at: process put: context ] ].
+						  replacement ] ]
 ]
 
 { #category : 'class initialization' }
