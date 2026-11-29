@@ -13,17 +13,9 @@ Class {
 { #category : 'evaluating' }
 OTMethodProxyDeactivator >> asContextWithSender: aContext [
 	"Inner private support method for evaluation. Do not use unless you know what you're doing.
-	As MpDeactivator>>#asContextWithSender:, but run my own #value."
+	As MpDeactivator>>#asContextWithSender:, but run my own #value, and through a send: until it first runs, a tool such as a code coverage wrapper or a MetaLink may keep an object in place of that method, which only a send can run."
 
-	| method |
-	method := self class lookupSelector: #value.
-	^ (Context newForMethod: method)
-		  setSender: aContext
-		  receiver: self
-		  method: method
-		  closure: nil
-		  startpc: method initialPC;
-		  privRefresh
+	^ [ self value ] asContextWithSender: aContext
 ]
 
 { #category : 'private' }

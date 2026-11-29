@@ -184,6 +184,23 @@ OTMethodProxyCallStateTest >> testStateReachesTheAfterHookOfAMethodWithArguments
 ]
 
 { #category : 'tests' }
+OTMethodProxyCallStateTest >> testTerminatingACallRunsTheAbortedHookWhileAnObjectStandsInForTheDeactivator [
+	"Until a method first runs, a code coverage tool or a MetaLink may keep in its place an object that runs it when sent the message. Unwinding a call still runs the deactivator then."
+
+	| wrapper process |
+	wrapper := OTObjectAsMethodTestWrapper on: OTMethodProxyPassThroughDeactivator selector: #value.
+	self withInstrumentation: OTMethodProxyAbortedOnlyTestInstrumentation do: [
+			wrapper install.
+			[
+				process := [ target spanAfterWaitingOn: Semaphore new ] forkAt: Processor activePriority + 1.
+				"The process now waits inside the instrumented method."
+				process terminate ] ensure: [ wrapper uninstall ].
+			self assert: process isTerminated.
+			self assert: wrapper hasRun.
+			self assert: OTMethodProxyAbortedOnlyTestInstrumentation didAbort ]
+]
+
+{ #category : 'tests' }
 OTMethodProxyCallStateTest >> testTerminatingAPassThroughCallRunsTheAbortedHook [
 
 	| process |
