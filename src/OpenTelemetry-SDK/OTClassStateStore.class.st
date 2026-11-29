@@ -147,3 +147,13 @@ OTClassStateStore class >> valueAt: aKey forClass: aBehavior putOrRemoveIfNil: a
 		ifNotNil: [ self valueAt: aKey forClass: aBehavior put: anObject ].
 	^ anObject
 ]
+
+{ #category : 'accessing' }
+OTClassStateStore class >> valueAt: aKey forClass: aBehavior update: aBlock [
+	"Replace the value at aKey with what aBlock answers for it, nil when there is none, and answer it. No other process reads or changes the state meanwhile, so aBlock must not use me."
+
+	^ self stateLock critical: [
+			  | classState |
+			  classState := self stateByClassUnlocked at: aBehavior ifAbsentPut: [ Dictionary new ].
+			  classState at: aKey put: (aBlock value: (classState at: aKey ifAbsent: [ nil ])) ]
+]

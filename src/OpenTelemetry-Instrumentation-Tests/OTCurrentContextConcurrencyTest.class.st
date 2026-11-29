@@ -1,7 +1,7 @@
 "
 I check that the current context stays per process when many processes at different priorities attach and detach contexts at once, while short-lived processes die with contexts still attached and higher-priority processes preempt the others.
 
-Each process must always read back the context it attached, long-lived processes must keep their context throughout, and once the dead processes are collected the table of contexts must hold no entry for them and stay consistent.
+Each process must always read back the context it attached, long-lived processes must keep their context throughout, and once the dead processes are collected the table of contexts must hold no entry for them and stay consistent. The image's finalization, which removes those entries, must never wait for a process that holds the table.
 "
 Class {
 	#name : 'OTCurrentContextConcurrencyTest',
@@ -45,6 +45,19 @@ OTCurrentContextConcurrencyTest >> check: aBoolean as: aString [
 ]
 
 { #category : 'private' }
+OTCurrentContextConcurrencyTest >> collectGarbageUntil: aBlock [
+	"Collect garbage and let the image's finalization run, until aBlock answers true or three seconds have passed. Answer what aBlock answers last."
+
+	| deadline |
+	deadline := Time millisecondClockValue + 3000.
+	[ aBlock value ] whileFalse: [
+			Time millisecondClockValue > deadline ifTrue: [ ^ false ].
+			Smalltalk garbageCollect.
+			(Delay forMilliseconds: 10) wait ].
+	^ true
+]
+
+{ #category : 'private' }
 OTCurrentContextConcurrencyTest >> contextFor: anObject [
 
 	^ OTContext new withValueAt: contextKey put: anObject
@@ -52,36 +65,38 @@ OTCurrentContextConcurrencyTest >> contextFor: anObject [
 
 { #category : 'private' }
 OTCurrentContextConcurrencyTest >> contextTableReport [
-	"Answer what the table of current contexts holds once the run is over. Where weak keys are not ephemerons, the entry of a collected key stays in the table until the table drops it, so flush those first. An entry is stale if its process has terminated, or if its process was collected and the entry still holds a context."
+	"Answer what the table of current contexts holds once the run is over, read through the protocol of any dictionary: entries of processes that ended, more than one entry for a process, entries their own key does not find, and a size that is not the number of entries."
 
-	| table |
+	| entries keys table |
 	table := OTSpan currentContextsByProcess.
-	^ table critical: [
-			  | duplicates entries keys stale unreachable |
-			  (table respondsTo: #finalizeValues) ifTrue: [ table finalizeValues ].
-			  entries := table array select: [ :each | each notNil and: [ each key notNil or: [ each value notNil ] ] ].
-			  keys := IdentitySet new.
-			  duplicates := stale := unreachable := 0.
-			  entries do: [ :each |
-					  (each key isNil or: [ each key isTerminated ]) ifTrue: [ stale := stale + 1 ].
-					  each key ifNotNil: [ :process |
-							  (keys includes: process)
-								  ifTrue: [ duplicates := duplicates + 1 ]
-								  ifFalse: [ keys add: process ].
-							  (table at: process ifAbsent: [ nil ]) == each value ifFalse: [ unreachable := unreachable + 1 ] ] ].
-			  Dictionary new
-				  at: #tally put: table size;
-				  at: #entries put: entries size;
-				  at: #stale put: stale;
-				  at: #duplicates put: duplicates;
-				  at: #unreachable put: unreachable;
-				  yourself ]
+	entries := OrderedCollection new.
+	table keysAndValuesDo: [ :process :context | entries add: process -> context ].
+	keys := entries collect: [ :each | each key ].
+	^ Dictionary new
+		  at: #tally put: table size;
+		  at: #entries put: entries size;
+		  at: #stale put: (keys count: [ :each | each isTerminated ]);
+		  at: #duplicates put: keys size - keys asIdentitySet size;
+		  at: #unreachable put: (entries count: [ :each | (table at: each key ifAbsent: [ nil ]) ~~ each value ]);
+		  yourself
 ]
 
 { #category : 'running' }
 OTCurrentContextConcurrencyTest >> defaultTimeLimit [
 
-	^ 120 seconds
+	^ 60 seconds
+]
+
+{ #category : 'private' }
+OTCurrentContextConcurrencyTest >> finalizersWaitingOn: aTable [
+	"Answer the processes of the image's finalization that wait for aTable: one would wait in its #removeKey:ifAbsent: from Pharo 11, or in its #finalizeValues in Pharo 10."
+
+	^ Process allInstances select: [ :each |
+			  each ~~ Processor activeProcess and: [
+					  each isTerminated not and: [
+							  each suspendedContext notNil and: [
+									  (each suspendedContext findContextSuchThat: [ :context |
+										   context receiver == aTable and: [ #( #removeKey:ifAbsent: #finalizeValues ) includes: context selector ] ]) notNil ] ] ] ]
 ]
 
 { #category : 'private' }
@@ -172,29 +187,30 @@ OTCurrentContextConcurrencyTest >> setUp [
 
 { #category : 'private' }
 OTCurrentContextConcurrencyTest >> stressWithWorkers: workerCount iterations: anInteger sleepers: sleeperCount [
-	"Run the workers, sleepers, churner and preemptors together and answer what went wrong."
+	"Run the workers, sleepers, churner and preemptors together and answer what went wrong. The workers get 30 seconds in all to finish."
 
-	| churnerDone done go priorities report sleepersDone timedOut |
+	| churnerDone deadline done go priorities report sleepersDone timedOut |
 	done := Semaphore new.
 	go := Semaphore new.
 	sleepersDone := Semaphore new.
 	churnerDone := Semaphore new.
-	timedOut := 0.
 	priorities := #( 30 35 40 45 ).
 	1 to: sleeperCount do: [ :index | self forkSleeper: index waitingOn: go signalling: sleepersDone ].
 	self forkChurnerSignalling: churnerDone.
 	#( 46 47 48 ) doWithIndex: [ :priority :milliseconds | self forkPreemptorAt: priority every: milliseconds ].
+	deadline := Time millisecondClockValue + 30000.
 	1 to: workerCount do: [ :index |
 			self
 				forkWorker: index
 				iterations: anInteger
 				priority: (priorities at: index \\ priorities size + 1)
 				signalling: done ].
-	workerCount timesRepeat: [ (done waitTimeoutMilliseconds: 60000) ifTrue: [ timedOut := timedOut + 1 ] ].
+	timedOut := self wait: done times: workerCount until: deadline.
 	stopping := true.
-	churnerDone waitTimeoutMilliseconds: 5000.
 	sleeperCount timesRepeat: [ go signal ].
-	sleeperCount timesRepeat: [ (sleepersDone waitTimeoutMilliseconds: 5000) ifTrue: [ timedOut := timedOut + 1 ] ].
+	deadline := Time millisecondClockValue + 5000.
+	timedOut := timedOut + (self wait: churnerDone times: 1 until: deadline)
+	            + (self wait: sleepersDone times: sleeperCount until: deadline).
 	(Delay forMilliseconds: 20) wait.
 	3 timesRepeat: [
 			Smalltalk garbageCollect.
@@ -221,7 +237,7 @@ OTCurrentContextConcurrencyTest >> tearDown [
 
 { #category : 'tests' }
 OTCurrentContextConcurrencyTest >> testContextTableOperationsWaitWhileAnotherProcessUsesIt [
-	"A process of higher priority that preempts the one using the table must wait for it, whether it reads, writes or removes an entry. The Finalization Process removes the entry of a collected process with #removeKey:ifAbsent:."
+	"A process of higher priority that preempts the one using the table must wait for it, whether it reads, sets or clears its context."
 
 	| context finished table |
 	context := self contextFor: #waiting.
@@ -235,10 +251,25 @@ OTCurrentContextConcurrencyTest >> testContextTableOperationsWaitWhileAnotherPro
 				OpenTelemetry currentContext.
 				finished add: #read ] forkAt: Processor activePriority + 1 named: 'ot-stress-read'.
 			[
-				table removeKey: Processor activeProcess ifAbsent: [ ].
-				finished add: #remove ] forkAt: Processor activePriority + 1 named: 'ot-stress-remove'.
+				OpenTelemetry currentContext: context.
+				OpenTelemetry currentContext: nil.
+				finished add: #clear ] forkAt: Processor activePriority + 1 named: 'ot-stress-clear'.
 			self assert: finished isEmpty ].
-	self assert: finished asSet equals: #( #write #read #remove ) asSet
+	self assert: finished asSet equals: #( #write #read #clear ) asSet
+]
+
+{ #category : 'tests' }
+OTCurrentContextConcurrencyTest >> testCopyWaitsWhileAnotherProcessUsesTheTable [
+	"A copy of the table is taken while no other process changes it."
+
+	| context copy table |
+	context := self contextFor: #copied.
+	OpenTelemetry currentContext: context.
+	table := OTSpan currentContextsByProcess.
+	table critical: [
+			[ copy := table copy ] forkAt: Processor activePriority + 1 named: 'ot-stress-copy'.
+			self assert: copy isNil ].
+	self assert: (copy at: Processor activeProcess ifAbsent: [ nil ]) identicalTo: context
 ]
 
 { #category : 'tests' }
@@ -254,4 +285,86 @@ OTCurrentContextConcurrencyTest >> testCurrentContextStaysPerProcessUnderConcurr
 	self assert: (report at: #unreachable) equals: 0.
 	self assert: (report at: #stale) equals: 0.
 	self assert: (report at: #tally) equals: (report at: #entries)
+]
+
+{ #category : 'tests' }
+OTCurrentContextConcurrencyTest >> testEndedProcessesLeaveNoContextBehind [
+	"Processes that end with a context set leave no entry, and so no context, in the table once they are collected, with nothing but the image's own finalization to remove them."
+
+	| contexts ended |
+	contexts := WeakArray new: 200.
+	ended := Semaphore new.
+	1 to: contexts size do: [ :index |
+			[
+				| context |
+				context := self contextFor: index.
+				contexts at: index put: context.
+				OpenTelemetry currentContext: context.
+				ended signal ] forkAt: Processor activePriority + 1 named: 'ot-stress-ended' ].
+	self assert: (self wait: ended times: contexts size until: Time millisecondClockValue + 5000) equals: 0.
+	self
+		assert: (self collectGarbageUntil: [ contexts allSatisfy: [ :each | each isNil ] ])
+		description: [ (contexts count: [ :each | each notNil ]) printString , ' contexts of ended processes stayed in the table' ]
+]
+
+{ #category : 'tests' }
+OTCurrentContextConcurrencyTest >> testFinalizationNeverWaitsForTheTable [
+	"The image's finalization removes the entry of a collected process. It must not wait for a process that holds the table, which may be stopped in a debugger or preempted: from Pharo 15 all of the image's finalization would wait behind it, and earlier versions would leave a process blocked for each collection. The entry goes once the table is free again."
+
+	| contexts finalized go table |
+	table := OTSpan currentContextsByProcess.
+	contexts := WeakArray new: 1.
+	go := Semaphore new.
+	finalized := OrderedCollection new.
+	[
+		| context |
+		context := self contextFor: #collected.
+		contexts at: 1 put: context.
+		OpenTelemetry currentContext: context.
+		go wait ] forkAt: Processor activePriority + 1 named: 'ot-stress-collected'.
+	table critical: [
+			go signal.
+			Object new toFinalizeSend: #add: to: finalized with: #finalized.
+			self
+				assert: (self collectGarbageUntil: [ finalized notEmpty ])
+				description: 'Finalization elsewhere in the image waited for the table'.
+			self assert: (self finalizersWaitingOn: table) isEmpty description: 'Finalization waits for the table' ].
+	self
+		assert: (self collectGarbageUntil: [ (contexts at: 1) isNil ])
+		description: 'The context of a collected process stayed in the table'
+]
+
+{ #category : 'tests' }
+OTCurrentContextConcurrencyTest >> testTableOfAnEarlierVersionIsCarriedOver [
+	"An image that ran an earlier version holds a plain weak dictionary as its table of current contexts, which processes cannot share safely. The table that replaces it keeps its entries."
+
+	| context earlierTable go other otherContext otherRead |
+	context := self contextFor: #carriedOver.
+	otherContext := self contextFor: #otherCarriedOver.
+	go := Semaphore new.
+	other := [
+		         go wait.
+		         otherRead := OpenTelemetry currentContext ] forkAt: Processor activePriority + 1 named: 'ot-stress-other'.
+	earlierTable := WeakIdentityKeyDictionary new.
+	earlierTable
+		at: Processor activeProcess put: context;
+		at: other put: otherContext.
+	OTClassStateStore valueAt: #otCurrentContextsByProcess forClass: OTSpan put: earlierTable.
+	self assert: OpenTelemetry currentContext identicalTo: context.
+	go signal.
+	self assert: otherRead identicalTo: otherContext.
+	self assert: OTSpan currentContextsByProcess class identicalTo: OTSynchronizedWeakIdentityKeyDictionary.
+	OpenTelemetry currentContext: nil.
+	self assert: OpenTelemetry currentContext isEmpty
+]
+
+{ #category : 'private' }
+OTCurrentContextConcurrencyTest >> wait: aSemaphore times: anInteger until: aDeadline [
+	"Wait for aSemaphore to be signalled anInteger times, until aDeadline in milliseconds at most. Answer how many signals did not come in time."
+
+	| missing |
+	missing := anInteger.
+	[ missing > 0 and: [ (aSemaphore waitTimeoutMilliseconds: (aDeadline - Time millisecondClockValue max: 0)) not ] ] whileTrue: [
+		missing := missing - 1 ].
+	^ missing
 ]
