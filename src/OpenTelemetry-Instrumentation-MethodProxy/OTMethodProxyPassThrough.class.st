@@ -5,10 +5,16 @@ I keep successful executions close to the original method path and delegate unwi
 "
 Class {
 	#name : 'OTMethodProxyPassThrough',
-	#superclass : 'MpMethodProxy',
+	#superclass : 'OTMethodProxy',
 	#category : 'OpenTelemetry-Instrumentation-MethodProxy',
 	#package : 'OpenTelemetry-Instrumentation-MethodProxy'
 }
+
+{ #category : 'accessing' }
+OTMethodProxyPassThrough class >> deactivatorClass [
+
+	^ OTMethodProxyPassThroughDeactivator
+]
 
 { #category : 'evaluating' }
 OTMethodProxyPassThrough class >> prototypeTrap [
@@ -680,38 +686,4 @@ OTMethodProxyPassThrough class >> trapMethodwith: arg1 with: arg2 with: arg3 wit
 		          with: arg15.
 	complete := true.
 	^ result
-]
-
-{ #category : 'installation' }
-OTMethodProxyPassThrough >> install [
-
-	| slowdeactivator newTrap index trapSelector |
-	self disableInstrumentation.
-
-	thisProcess runInMetaLevel: [
-			(proxifiedMethod hasPragmaNamed: #noInstrumentation) ifTrue: [ ^ MpCannotInstall signalWith: self ].
-
-			slowdeactivator := OTMethodProxyPassThroughDeactivator withHandler: handler.
-
-			newTrap := self prototypeTrapMethod copy.
-			trapSelector := newTrap selector.
-			newTrap selector: proxifiedMethod selector.
-			newTrap methodClass: proxifiedMethod methodClass.
-
-			hiddenSelector := MpHiddenSelector new
-				                  proxifiedSelector: proxifiedMethod selector;
-				                  yourself.
-
-			index := newTrap literals indexOf: trapSelector.
-			newTrap literalAt: index put: hiddenSelector.
-
-			index := newTrap literals indexOf: #slowdeactivator.
-			newTrap literalAt: index put: slowdeactivator.
-
-			wrappedMethod := proxifiedMethod methodClass methodDict at: proxifiedMethod selector.
-
-			proxifiedMethod methodClass methodDict at: hiddenSelector put: proxifiedMethod.
-			proxifiedMethod methodClass methodDict at: proxifiedMethod selector put: newTrap.
-
-			trapMethod := newTrap ]
 ]

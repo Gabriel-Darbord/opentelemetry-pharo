@@ -74,11 +74,12 @@ OTMethodProxyInstaller class >> restoreMethodProxyArtifactsIn: aBehavior [
 
 { #category : 'actions' }
 OTMethodProxyInstaller class >> uninstallInstrumentation: anInstrumentation [
+	"Reset the instrumentation only once its proxies are gone, so that no call can run its hooks after it is reset."
 
-	anInstrumentation reset.
 	MpMethodProxy allSubInstancesDo: [ :proxy | proxy handler == anInstrumentation ifTrue: [ proxy uninstall ] ].
 	self cleanupInstrumentation: anInstrumentation.
-	MpMethodProxy enableInstrumentation "keep proxies enabled"
+	MpMethodProxy enableInstrumentation. "keep proxies enabled"
+	anInstrumentation reset
 ]
 
 { #category : 'private' }

@@ -71,6 +71,18 @@ OTInstrumentation class >> enabled: aBoolean [
 	enabled := aBoolean
 ]
 
+{ #category : 'testing' }
+OTInstrumentation class >> hasHookAmong: selectors [
+	"Answer whether I implement one of these hooks, other than by the default that my backend, the subclass of OTInstrumentation I inherit from, defines."
+
+	| backend |
+	backend := self withAllSuperclasses detect: [ :each | each superclass == OTInstrumentation ].
+	^ selectors anySatisfy: [ :selector |
+			  (self classSide whichClassIncludesSelector: selector)
+				  ifNil: [ false ]
+				  ifNotNil: [ :implementor | implementor instanceSide ~~ backend ] ]
+]
+
 { #category : 'actions' }
 OTInstrumentation class >> install [
 	"Install a specific subclass of Instrumentation."

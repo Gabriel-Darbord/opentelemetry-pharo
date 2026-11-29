@@ -34,6 +34,18 @@ OTSpanInstrumentationTest >> tearDown [
 ]
 
 { #category : 'tests' }
+OTSpanInstrumentationTest >> testCallInFlightFinishesAfterUninstall [
+
+	self assertCallInFlightFinishesAfterUninstall
+]
+
+{ #category : 'tests' }
+OTSpanInstrumentationTest >> testConcurrentCallsKeepTheirOwnSpans [
+
+	self assertConcurrentCallsKeepTheirOwnSpans
+]
+
+{ #category : 'tests' }
 OTSpanInstrumentationTest >> testDefaultSpanKind [
 
 	target answer.
@@ -67,6 +79,20 @@ OTSpanInstrumentationTest >> testMethodSenderReificationBuildsAValidAst [
 ]
 
 { #category : 'tests' }
+OTSpanInstrumentationTest >> testNestedSpansOfRecursiveCalls [
+
+	self instrumentation allowNestedSpans.
+	self assert: self assertRecursiveCallsNestSpans startedSpans size equals: 4
+]
+
+{ #category : 'tests' }
+OTSpanInstrumentationTest >> testNestedSpansOfUnwoundRecursiveCalls [
+
+	self instrumentation allowNestedSpans.
+	self assert: self assertUnwoundRecursiveCallsEndTheirSpans startedSpans size equals: 4
+]
+
+{ #category : 'tests' }
 OTSpanInstrumentationTest >> testRecordException [
 
 	[
@@ -80,6 +106,38 @@ OTSpanInstrumentationTest >> testRecordException [
 		self assert: span statusDescription equals: error description.
 		self assert: (exceptionEvent attributeAt: 'exception.message') equals: error messageText.
 		self assert: (exceptionEvent attributeAt: 'exception.type') equals: error class name asString ]
+]
+
+{ #category : 'tests' }
+OTSpanInstrumentationTest >> testRecordExceptionOnce [
+	"The call is cut short by an error, after a notification that resumed: its span records that error, once."
+
+	| error span exceptionEvents |
+	[ target failAfterNotifying ]
+		on: Error
+		do: [ :e | error := e ].
+	span := self instrumentation capturedSpan.
+	exceptionEvents := span events select: [ :each | each name = 'exception' ].
+	self assert: span status equals: OTSpan error.
+	self assert: exceptionEvents size equals: 1.
+	self assert: (exceptionEvents first attributeAt: 'exception.message') equals: error messageText
+]
+
+{ #category : 'tests' }
+OTSpanInstrumentationTest >> testRecursiveCallsNestSpans [
+
+	self assertRecursiveCallsNestSpans
+]
+
+{ #category : 'tests' }
+OTSpanInstrumentationTest >> testResumedNotificationsLeaveTheSpanAlone [
+	"Notifications that nothing handles resume, so the call is not cut short: its span records no exception."
+
+	| span |
+	self assert: target answerAfterNotifying equals: 42.
+	span := self instrumentation capturedSpan.
+	self assert: span status equals: OTSpan ok.
+	self assert: (span events noneSatisfy: [ :each | each name = 'exception' ])
 ]
 
 { #category : 'tests' }
@@ -129,4 +187,16 @@ OTSpanInstrumentationTest >> testSpanSuppression [
 	target suppressedAnswer.
 	span := self instrumentation capturedSpan.
 	self assert: (span attributes includesKey: 'suppressed')
+]
+
+{ #category : 'tests' }
+OTSpanInstrumentationTest >> testUninstallRemovesHooksBeforeResetting [
+
+	self assertUninstallRemovesHooksBeforeResetting
+]
+
+{ #category : 'tests' }
+OTSpanInstrumentationTest >> testUnwoundRecursiveCallsEndTheirSpans [
+
+	self assertUnwoundRecursiveCallsEndTheirSpans
 ]

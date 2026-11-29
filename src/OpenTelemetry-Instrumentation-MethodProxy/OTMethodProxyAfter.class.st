@@ -5,7 +5,7 @@ I execute the original method first, then run the handler on normal completion w
 "
 Class {
 	#name : 'OTMethodProxyAfter',
-	#superclass : 'MpMethodProxy',
+	#superclass : 'OTMethodProxy',
 	#category : 'OpenTelemetry-Instrumentation-MethodProxy',
 	#package : 'OpenTelemetry-Instrumentation-MethodProxy'
 }
@@ -14,12 +14,13 @@ Class {
 OTMethodProxyAfter class >> prototypeTrap [
 	"The unwind handler should be the first temp.
 	The complete flag should be the second temp.
-	The last temp variable should be the wasMeta flag."
+	The state of the call and the wasMeta flag should be the last two temps, where OTMethodProxyDeactivator looks for them.
+	Without a before hook, the state of the call stays nil."
 
 	<trap>
 	<debuggerCompleteToSender>
 	<primitive: 198>
-	| deactivator complete result process wasMeta |
+	| deactivator complete result process state wasMeta |
 	ENABLED ifFalse: [ ^ self originalMessage ].
 	process := Processor activeProcess.
 	process isMeta ifTrue: [ ^ self originalMessage ].
@@ -27,7 +28,11 @@ OTMethodProxyAfter class >> prototypeTrap [
 	result := self originalMessage.
 	process shiftLevelUp.
 	wasMeta := true.
-	result := #handler afterExecutionWithReceiver: self arguments: #argumentList returnValue: result.
+	result := #handler
+		          afterExecutionWithReceiver: self
+		          arguments: #argumentList
+		          returnValue: result
+		          state: state.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -38,12 +43,13 @@ OTMethodProxyAfter class >> prototypeTrap [
 OTMethodProxyAfter class >> trapMethod [
 	"The unwind handler should be the first temp.
 	The complete flag should be the second temp.
-	The last temp variable should be the wasMeta flag."
+	The state of the call and the wasMeta flag should be the last two temps, where OTMethodProxyDeactivator looks for them.
+	Without a before hook, the state of the call stays nil."
 
 	<trap>
 	<debuggerCompleteToSender>
 	<primitive: 198>
-	| deactivator complete result process wasMeta |
+	| deactivator complete result process state wasMeta |
 	ENABLED ifFalse: [ ^ self trapMethod ].
 	process := Processor activeProcess.
 	process isMeta ifTrue: [ ^ self trapMethod ].
@@ -51,7 +57,11 @@ OTMethodProxyAfter class >> trapMethod [
 	result := self trapMethod.
 	process shiftLevelUp.
 	wasMeta := true.
-	result := #handler afterExecutionWithReceiver: self arguments: {  } returnValue: result.
+	result := #handler
+		          afterExecutionWithReceiver: self
+		          arguments: {  }
+		          returnValue: result
+		          state: state.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -62,12 +72,13 @@ OTMethodProxyAfter class >> trapMethod [
 OTMethodProxyAfter class >> trapMethodwith: arg1 [
 	"The unwind handler should be the first temp.
 	The complete flag should be the second temp.
-	The last temp variable should be the wasMeta flag."
+	The state of the call and the wasMeta flag should be the last two temps, where OTMethodProxyDeactivator looks for them.
+	Without a before hook, the state of the call stays nil."
 
 	<trap>
 	<debuggerCompleteToSender>
 	<primitive: 198>
-	| deactivator complete result process wasMeta |
+	| deactivator complete result process state wasMeta |
 	ENABLED ifFalse: [ ^ self trapMethodwith: arg1 ].
 	process := Processor activeProcess.
 	process isMeta ifTrue: [ ^ self trapMethodwith: arg1 ].
@@ -75,7 +86,11 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 [
 	result := self trapMethodwith: arg1.
 	process shiftLevelUp.
 	wasMeta := true.
-	result := #handler afterExecutionWithReceiver: self arguments: { arg1 } returnValue: result.
+	result := #handler
+		          afterExecutionWithReceiver: self
+		          arguments: { arg1 }
+		          returnValue: result
+		          state: state.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -86,12 +101,13 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 [
 OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 [
 	"The unwind handler should be the first temp.
 	The complete flag should be the second temp.
-	The last temp variable should be the wasMeta flag."
+	The state of the call and the wasMeta flag should be the last two temps, where OTMethodProxyDeactivator looks for them.
+	Without a before hook, the state of the call stays nil."
 
 	<trap>
 	<debuggerCompleteToSender>
 	<primitive: 198>
-	| deactivator complete result process wasMeta |
+	| deactivator complete result process state wasMeta |
 	ENABLED ifFalse: [ ^ self trapMethodwith: arg1 with: arg2 ].
 	process := Processor activeProcess.
 	process isMeta ifTrue: [ ^ self trapMethodwith: arg1 with: arg2 ].
@@ -104,7 +120,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 [
 		          arguments: {
 				          arg1.
 				          arg2 }
-		          returnValue: result.
+		          returnValue: result
+		          state: state.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -115,12 +132,13 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 [
 OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 [
 	"The unwind handler should be the first temp.
 	The complete flag should be the second temp.
-	The last temp variable should be the wasMeta flag."
+	The state of the call and the wasMeta flag should be the last two temps, where OTMethodProxyDeactivator looks for them.
+	Without a before hook, the state of the call stays nil."
 
 	<trap>
 	<debuggerCompleteToSender>
 	<primitive: 198>
-	| deactivator complete result process wasMeta |
+	| deactivator complete result process state wasMeta |
 	ENABLED ifFalse: [ ^ self trapMethodwith: arg1 with: arg2 with: arg3 ].
 	process := Processor activeProcess.
 	process isMeta ifTrue: [ ^ self trapMethodwith: arg1 with: arg2 with: arg3 ].
@@ -134,7 +152,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 [
 				          arg1.
 				          arg2.
 				          arg3 }
-		          returnValue: result.
+		          returnValue: result
+		          state: state.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -145,12 +164,13 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 [
 OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg4 [
 	"The unwind handler should be the first temp.
 	The complete flag should be the second temp.
-	The last temp variable should be the wasMeta flag."
+	The state of the call and the wasMeta flag should be the last two temps, where OTMethodProxyDeactivator looks for them.
+	Without a before hook, the state of the call stays nil."
 
 	<trap>
 	<debuggerCompleteToSender>
 	<primitive: 198>
-	| deactivator complete result process wasMeta |
+	| deactivator complete result process state wasMeta |
 	ENABLED ifFalse: [
 			^ self
 				  trapMethodwith: arg1
@@ -179,7 +199,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg2.
 				          arg3.
 				          arg4 }
-		          returnValue: result.
+		          returnValue: result
+		          state: state.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -190,12 +211,13 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg4 with: arg5 [
 	"The unwind handler should be the first temp.
 	The complete flag should be the second temp.
-	The last temp variable should be the wasMeta flag."
+	The state of the call and the wasMeta flag should be the last two temps, where OTMethodProxyDeactivator looks for them.
+	Without a before hook, the state of the call stays nil."
 
 	<trap>
 	<debuggerCompleteToSender>
 	<primitive: 198>
-	| deactivator complete result process wasMeta |
+	| deactivator complete result process state wasMeta |
 	ENABLED ifFalse: [
 			^ self
 				  trapMethodwith: arg1
@@ -228,7 +250,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg3.
 				          arg4.
 				          arg5 }
-		          returnValue: result.
+		          returnValue: result
+		          state: state.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -239,12 +262,13 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg4 with: arg5 with: arg6 [
 	"The unwind handler should be the first temp.
 	The complete flag should be the second temp.
-	The last temp variable should be the wasMeta flag."
+	The state of the call and the wasMeta flag should be the last two temps, where OTMethodProxyDeactivator looks for them.
+	Without a before hook, the state of the call stays nil."
 
 	<trap>
 	<debuggerCompleteToSender>
 	<primitive: 198>
-	| deactivator complete result process wasMeta |
+	| deactivator complete result process state wasMeta |
 	ENABLED ifFalse: [
 			^ self
 				  trapMethodwith: arg1
@@ -281,7 +305,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg4.
 				          arg5.
 				          arg6 }
-		          returnValue: result.
+		          returnValue: result
+		          state: state.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -292,12 +317,13 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg4 with: arg5 with: arg6 with: arg7 [
 	"The unwind handler should be the first temp.
 	The complete flag should be the second temp.
-	The last temp variable should be the wasMeta flag."
+	The state of the call and the wasMeta flag should be the last two temps, where OTMethodProxyDeactivator looks for them.
+	Without a before hook, the state of the call stays nil."
 
 	<trap>
 	<debuggerCompleteToSender>
 	<primitive: 198>
-	| deactivator complete result process wasMeta |
+	| deactivator complete result process state wasMeta |
 	ENABLED ifFalse: [
 			^ self
 				  trapMethodwith: arg1
@@ -338,7 +364,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg5.
 				          arg6.
 				          arg7 }
-		          returnValue: result.
+		          returnValue: result
+		          state: state.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -349,12 +376,13 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg4 with: arg5 with: arg6 with: arg7 with: arg8 [
 	"The unwind handler should be the first temp.
 	The complete flag should be the second temp.
-	The last temp variable should be the wasMeta flag."
+	The state of the call and the wasMeta flag should be the last two temps, where OTMethodProxyDeactivator looks for them.
+	Without a before hook, the state of the call stays nil."
 
 	<trap>
 	<debuggerCompleteToSender>
 	<primitive: 198>
-	| deactivator complete result process wasMeta |
+	| deactivator complete result process state wasMeta |
 	ENABLED ifFalse: [
 			^ self
 				  trapMethodwith: arg1
@@ -399,7 +427,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg6.
 				          arg7.
 				          arg8 }
-		          returnValue: result.
+		          returnValue: result
+		          state: state.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -410,12 +439,13 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg4 with: arg5 with: arg6 with: arg7 with: arg8 with: arg9 [
 	"The unwind handler should be the first temp.
 	The complete flag should be the second temp.
-	The last temp variable should be the wasMeta flag."
+	The state of the call and the wasMeta flag should be the last two temps, where OTMethodProxyDeactivator looks for them.
+	Without a before hook, the state of the call stays nil."
 
 	<trap>
 	<debuggerCompleteToSender>
 	<primitive: 198>
-	| deactivator complete result process wasMeta |
+	| deactivator complete result process state wasMeta |
 	ENABLED ifFalse: [
 			^ self
 				  trapMethodwith: arg1
@@ -464,7 +494,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg7.
 				          arg8.
 				          arg9 }
-		          returnValue: result.
+		          returnValue: result
+		          state: state.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -475,12 +506,13 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg4 with: arg5 with: arg6 with: arg7 with: arg8 with: arg9 with: arg10 [
 	"The unwind handler should be the first temp.
 	The complete flag should be the second temp.
-	The last temp variable should be the wasMeta flag."
+	The state of the call and the wasMeta flag should be the last two temps, where OTMethodProxyDeactivator looks for them.
+	Without a before hook, the state of the call stays nil."
 
 	<trap>
 	<debuggerCompleteToSender>
 	<primitive: 198>
-	| deactivator complete result process wasMeta |
+	| deactivator complete result process state wasMeta |
 	ENABLED ifFalse: [
 			^ self
 				  trapMethodwith: arg1
@@ -533,7 +565,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg8.
 				          arg9.
 				          arg10 }
-		          returnValue: result.
+		          returnValue: result
+		          state: state.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -544,12 +577,13 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg4 with: arg5 with: arg6 with: arg7 with: arg8 with: arg9 with: arg10 with: arg11 [
 	"The unwind handler should be the first temp.
 	The complete flag should be the second temp.
-	The last temp variable should be the wasMeta flag."
+	The state of the call and the wasMeta flag should be the last two temps, where OTMethodProxyDeactivator looks for them.
+	Without a before hook, the state of the call stays nil."
 
 	<trap>
 	<debuggerCompleteToSender>
 	<primitive: 198>
-	| deactivator complete result process wasMeta |
+	| deactivator complete result process state wasMeta |
 	ENABLED ifFalse: [
 			^ self
 				  trapMethodwith: arg1
@@ -606,7 +640,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg9.
 				          arg10.
 				          arg11 }
-		          returnValue: result.
+		          returnValue: result
+		          state: state.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -617,12 +652,13 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg4 with: arg5 with: arg6 with: arg7 with: arg8 with: arg9 with: arg10 with: arg11 with: arg12 [
 	"The unwind handler should be the first temp.
 	The complete flag should be the second temp.
-	The last temp variable should be the wasMeta flag."
+	The state of the call and the wasMeta flag should be the last two temps, where OTMethodProxyDeactivator looks for them.
+	Without a before hook, the state of the call stays nil."
 
 	<trap>
 	<debuggerCompleteToSender>
 	<primitive: 198>
-	| deactivator complete result process wasMeta |
+	| deactivator complete result process state wasMeta |
 	ENABLED ifFalse: [
 			^ self
 				  trapMethodwith: arg1
@@ -683,7 +719,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg10.
 				          arg11.
 				          arg12 }
-		          returnValue: result.
+		          returnValue: result
+		          state: state.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -694,12 +731,13 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg4 with: arg5 with: arg6 with: arg7 with: arg8 with: arg9 with: arg10 with: arg11 with: arg12 with: arg13 [
 	"The unwind handler should be the first temp.
 	The complete flag should be the second temp.
-	The last temp variable should be the wasMeta flag."
+	The state of the call and the wasMeta flag should be the last two temps, where OTMethodProxyDeactivator looks for them.
+	Without a before hook, the state of the call stays nil."
 
 	<trap>
 	<debuggerCompleteToSender>
 	<primitive: 198>
-	| deactivator complete result process wasMeta |
+	| deactivator complete result process state wasMeta |
 	ENABLED ifFalse: [
 			^ self
 				  trapMethodwith: arg1
@@ -764,7 +802,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg11.
 				          arg12.
 				          arg13 }
-		          returnValue: result.
+		          returnValue: result
+		          state: state.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -775,12 +814,13 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg4 with: arg5 with: arg6 with: arg7 with: arg8 with: arg9 with: arg10 with: arg11 with: arg12 with: arg13 with: arg14 [
 	"The unwind handler should be the first temp.
 	The complete flag should be the second temp.
-	The last temp variable should be the wasMeta flag."
+	The state of the call and the wasMeta flag should be the last two temps, where OTMethodProxyDeactivator looks for them.
+	Without a before hook, the state of the call stays nil."
 
 	<trap>
 	<debuggerCompleteToSender>
 	<primitive: 198>
-	| deactivator complete result process wasMeta |
+	| deactivator complete result process state wasMeta |
 	ENABLED ifFalse: [
 			^ self
 				  trapMethodwith: arg1
@@ -849,7 +889,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg12.
 				          arg13.
 				          arg14 }
-		          returnValue: result.
+		          returnValue: result
+		          state: state.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -860,12 +901,13 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg4 with: arg5 with: arg6 with: arg7 with: arg8 with: arg9 with: arg10 with: arg11 with: arg12 with: arg13 with: arg14 with: arg15 [
 	"The unwind handler should be the first temp.
 	The complete flag should be the second temp.
-	The last temp variable should be the wasMeta flag."
+	The state of the call and the wasMeta flag should be the last two temps, where OTMethodProxyDeactivator looks for them.
+	Without a before hook, the state of the call stays nil."
 
 	<trap>
 	<debuggerCompleteToSender>
 	<primitive: 198>
-	| deactivator complete result process wasMeta |
+	| deactivator complete result process state wasMeta |
 	ENABLED ifFalse: [
 			^ self
 				  trapMethodwith: arg1
@@ -938,7 +980,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg13.
 				          arg14.
 				          arg15 }
-		          returnValue: result.
+		          returnValue: result
+		          state: state.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
