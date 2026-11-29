@@ -15,12 +15,31 @@
   `onMethodExit:withValue:state:` and `onMethodException:error:state:`
   (MetaLink), or `afterExecutionWithReceiver:arguments:returnValue:state:` and
   `afterAbortedExecutionWithReceiver:arguments:state:` (MethodProxy), for the
-  same call, also when an exception unwinds it. Keep a call's span and context
-  token there instead of in class-side variables, which every process and
-  every nested call shares. The older hooks still work, since the `state:`
-  variants call them by default.
-- An instrumentation with both a before and an after hook installs
-  `OTMethodProxyBeforeAfter` instead of `MpMethodProxy`.
+  same call, also when it is cut short. Keep a call's span and context token
+  there instead of in class-side variables, which every process and every
+  nested call shares. A hook that answers the instrumentation itself, as one
+  without an explicit return does, gives no state. The older hooks still work,
+  since the `state:` variants call them by default, unless a superclass
+  implements the `state:` variant.
+- The MetaLink exception hook runs once, when an exception cuts the call
+  short, with that exception, as the call unwinds. It ran for every exception
+  signalled through the call, resumed ones included, so an instrumentation
+  that records exceptions marked as failed a method that signalled a
+  notification nothing handles and then returned. `onMethodException:error:`
+  changes the same way.
+- Without an abnormal-exit hook, a MethodProxy-backed call that is cut short
+  runs the after hook with a nil return value, its `state:` variant included.
+  When the before or after hook itself raises, the abnormal-exit hook receives
+  a nil state, so that what the state holds is not cleaned up twice.
+- Every proxy of OpenTelemetry installs its own deactivator, which finds its
+  flags where the traps of OpenTelemetry keep them rather than where
+  MethodProxies keeps its own, and an instrumentation with both a before and
+  an after hook installs `OTMethodProxyBeforeAfter` instead of
+  `MpMethodProxy`. Terminating a process inside a method instrumented with
+  only an abnormal-exit hook runs that hook, which a `SubscriptOutOfBounds`
+  skipped.
+- Uninstalling an instrumentation removes its MetaLinks or proxies before it
+  resets the instrumentation, so no call runs its hooks after the reset.
 
 ## v1.4.0
 

@@ -9,6 +9,30 @@ Class {
 }
 
 { #category : 'asserting' }
+OTAbstractInstrumentationTest >> assertCallInFlightFinishesAfterUninstall [
+	"A call that is inside the instrumented method when the instrumentation is uninstalled ends its own span and gets its context back once it returns, without raising into the application."
+
+	| done recorder result semaphore |
+	recorder := OTRecordingSpanProcessor new.
+	recorder beCurrent.
+	semaphore := Semaphore new.
+	done := Semaphore new.
+	[
+		result := [ (target spanAfterWaitingOn: semaphore) -> OpenTelemetry currentContext isEmpty ]
+			          on: Error
+			          do: [ :error | error ].
+		done signal ] forkAt: Processor activePriority + 1 named: 'ot-instrumented-call'.
+	"The call now waits inside the instrumented method."
+	self instrumentation uninstall.
+	semaphore signal.
+	self deny: (done waitTimeoutMilliseconds: 5000).
+	self assert: (result isKindOf: Association) description: [ result printString ].
+	self assert: result key hasEnded.
+	self assert: result value.
+	self assert: recorder endedSpans asArray equals: { result key }
+]
+
+{ #category : 'asserting' }
 OTAbstractInstrumentationTest >> assertConcurrentCallsKeepTheirOwnSpans [
 	"Two processes inside the same instrumented method at once each end their own span and get their own context back."
 
@@ -56,6 +80,16 @@ OTAbstractInstrumentationTest >> assertRecursiveCallsNestSpans [
 	self assert: recorder endedSpans size equals: recorder startedSpans size.
 	self assert: OpenTelemetry currentContext isEmpty.
 	^ recorder
+]
+
+{ #category : 'asserting' }
+OTAbstractInstrumentationTest >> assertUninstallRemovesHooksBeforeResetting [
+	"Uninstalling resets the instrumentation only once no call can run its hooks anymore: a call made while it resets runs without them."
+
+	| value |
+	self instrumentation onReset: [ value := target answer ].
+	[ self instrumentation uninstall ] ensure: [ self instrumentation onReset: nil ].
+	self assert: value equals: 42
 ]
 
 { #category : 'asserting' }

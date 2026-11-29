@@ -37,6 +37,12 @@ OTMethodProxySpanInstrumentationTest >> tearDown [
 ]
 
 { #category : 'tests' }
+OTMethodProxySpanInstrumentationTest >> testCallInFlightFinishesAfterUninstall [
+
+	self assertCallInFlightFinishesAfterUninstall
+]
+
+{ #category : 'tests' }
 OTMethodProxySpanInstrumentationTest >> testConcurrentCallsKeepTheirOwnSpans [
 
 	self assertConcurrentCallsKeepTheirOwnSpans
@@ -133,6 +139,12 @@ OTMethodProxySpanInstrumentationTest >> testSpanSuppression [
 	target suppressedAnswer.
 	span := self instrumentation capturedSpan.
 	self assert: (span attributes includesKey: 'suppressed')
+]
+
+{ #category : 'tests' }
+OTMethodProxySpanInstrumentationTest >> testUninstallRemovesHooksBeforeResetting [
+
+	self assertUninstallRemovesHooksBeforeResetting
 ]
 
 { #category : 'tests' }

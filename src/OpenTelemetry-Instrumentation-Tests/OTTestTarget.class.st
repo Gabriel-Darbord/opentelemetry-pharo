@@ -6,15 +6,46 @@ Class {
 }
 
 { #category : 'as yet unclassified' }
+OTTestTarget >> add: anInteger to: anotherInteger [
+	"A method of two arguments, which fails when anInteger is nil."
+
+	^ anInteger + anotherInteger
+]
+
+{ #category : 'as yet unclassified' }
 OTTestTarget >> answer [
 
 	^ 42
 ]
 
 { #category : 'as yet unclassified' }
+OTTestTarget >> answerAfterNotifying [
+	"Signal two notifications, which nothing handles, so both resume, then answer."
+
+	Notification signal: 'first'.
+	Notification signal: 'second'.
+	^ 42
+]
+
+{ #category : 'as yet unclassified' }
+OTTestTarget >> answerResumedWarning [
+	"Answer one more than what resumes a warning."
+
+	^ (Warning signal: 'resume me') + 1
+]
+
+{ #category : 'as yet unclassified' }
 OTTestTarget >> fail [
 
 	Error signal
+]
+
+{ #category : 'as yet unclassified' }
+OTTestTarget >> failAfterNotifying [
+	"Signal a notification, which nothing handles, so it resumes, then fail."
+
+	Notification signal: 'resumed'.
+	^ Error signal: 'cut short'
 ]
 
 { #category : 'as yet unclassified' }
@@ -67,4 +98,10 @@ OTTestTarget >> spanAfterWaitingOn: aSemaphore [
 OTTestTarget >> suppressedAnswer [
 
 	^ self answer
+]
+
+{ #category : 'as yet unclassified' }
+OTTestTarget >> valueOf: aBlock [
+
+	^ aBlock value
 ]

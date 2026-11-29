@@ -1,7 +1,7 @@
 "
-I am the unwind handler of the proxies of OpenTelemetry. When an instrumented method exits through an exception or a non-local return, I tell the instrumentation as MpDeactivator does, and I also give it the state that its before hook answered for this call.
+I am the unwind handler of the traps of OpenTelemetry. When an instrumented method is cut short, by an exception, a non-local return or the termination of its process, I tell the instrumentation as MpDeactivator does, and I also give it the state that its before hook answered for this call.
 
-A proxy whose trap keeps that state marks its trap method with the <otCallState> pragma and keeps the state in the temporary that follows the wasMeta flag. OTMethodProxyInstaller makes me the unwind handler of each proxy it installs.
+I find the flags of the trap, and that state, where the traps of OpenTelemetry keep them, which OpenTelemetry owns: the complete flag is the second temporary, and the state of the call and the wasMeta flag are the last two. OTMethodProxy installs me in each trap of the proxies that run hooks.
 "
 Class {
 	#name : 'OTMethodProxyDeactivator',
@@ -26,32 +26,56 @@ OTMethodProxyDeactivator >> asContextWithSender: aContext [
 		  privRefresh
 ]
 
-{ #category : 'evaluating' }
-OTMethodProxyDeactivator >> callStateIn: trapContext [
-	"Answer what the before hook answered for the call of trapContext, kept in the temporary that follows the wasMeta flag by traps marked with <otCallState>."
+{ #category : 'private' }
+OTMethodProxyDeactivator >> completeIndexIn: aTrap [
+	"Answer the index of the complete flag in the context of aTrap: its second temporary."
 
-	(trapContext method hasPragmaNamed: #otCallState) ifFalse: [ ^ nil ].
-	^ trapContext tempAt: trapContext method numArgs + WasMetaTempVariableIndex + 1
+	^ aTrap numArgs + 2
+]
+
+{ #category : 'private' }
+OTMethodProxyDeactivator >> stateIndexIn: aTrap [
+	"Answer the index of the state of the call in the context of aTrap: the temporary before the wasMeta flag."
+
+	^ aTrap numTemps - 1
+]
+
+{ #category : 'private' }
+OTMethodProxyDeactivator >> trapContext [
+	"Answer the context of the trap that I unwind."
+
+	| context |
+	context := thisContext.
+	[
+		context := context findNextUnwindContextUpTo: nil.
+		context method hasPragmaNamed: #trap ] whileFalse.
+	^ context
 ]
 
 { #category : 'evaluating' }
 OTMethodProxyDeactivator >> value [
-	"Execution handler for the slow path. An exception or a non local return happened during proxy execution.
-	Do as MpDeactivator>>#value does, and also give the handler the state of the call when the trap keeps it."
+	"Execution handler for the slow path. An exception, a non-local return or the termination of the process cut the call short.
+	Do as MpDeactivator>>#value does, from the flags where the traps of OpenTelemetry keep them, and give the handler the state of the call. When a hook of the call raised, so the exception came from the meta level, give it nil instead, since the after hook already received the state."
 
-	| wasMeta trapContext |
+	| trapContext trap wasMeta |
 	thisProcess shiftLevelUp.
-	trapContext := thisContext.
-	[
-		trapContext := trapContext findNextUnwindContextUpTo: nil.
-		trapContext method hasPragmaNamed: #trap ] whileFalse.
-
-	wasMeta := trapContext tempAt: trapContext method numArgs + WasMetaTempVariableIndex.
-	handler aboutToReturnWithReceiver: trapContext receiver arguments: trapContext arguments state: (self callStateIn: trapContext).
+	trapContext := self trapContext.
+	trap := trapContext method.
+	wasMeta := (trapContext tempAt: (self wasMetaIndexIn: trap)) == true.
+	handler aboutToReturnWithReceiver: trapContext receiver arguments: trapContext arguments state: (wasMeta
+			 ifTrue: [ nil ]
+			 ifFalse: [ trapContext tempAt: (self stateIndexIn: trap) ]).
 
 	thisProcess shiftLevelDown.
 	wasMeta ifTrue: [ thisProcess shiftLevelDown ].
 
 	"Mark execution as complete to avoid double execution of the handler."
-	trapContext tempAt: trapContext method numArgs + CompleteTempVariableIndex put: true
+	trapContext tempAt: (self completeIndexIn: trap) put: true
+]
+
+{ #category : 'private' }
+OTMethodProxyDeactivator >> wasMetaIndexIn: aTrap [
+	"Answer the index of the wasMeta flag in the context of aTrap: its last temporary."
+
+	^ aTrap numTemps
 ]

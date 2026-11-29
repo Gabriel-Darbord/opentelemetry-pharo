@@ -2,7 +2,8 @@ Class {
 	#name : 'OTSpanTestInstrumentation',
 	#superclass : 'OTMetaLinkTestInstrumentation',
 	#classInstVars : [
-		'capturedSpan'
+		'capturedSpan',
+		'onReset'
 	],
 	#category : 'OpenTelemetry-Instrumentation-MetaLink-Tests',
 	#package : 'OpenTelemetry-Instrumentation-MetaLink-Tests'
@@ -30,11 +31,12 @@ OTSpanTestInstrumentation class >> defineInstrumenter [
 
 { #category : 'private' }
 OTSpanTestInstrumentation class >> finishSpan: aSpan markingSuccess: aBoolean [
+	"End the span of the call through the call itself rather than through the class-side instrumenter, which uninstalling resets while calls may still be running."
 
 	capturedSpan := aSpan.
 	aSpan attributeAt: 'exit' put: #OK.
 	(aBoolean and: [ aSpan status = OTSpan unset ]) ifTrue: [ aSpan setStatus: OTSpan ok ].
-	instrumenter end: aSpan
+	aSpan end
 ]
 
 { #category : 'evaluating' }
@@ -69,9 +71,17 @@ OTSpanTestInstrumentation class >> onMethodExit: event withValue: returnValue st
 	self finishSpan: state key markingSuccess: true
 ]
 
+{ #category : 'configuring' }
+OTSpanTestInstrumentation class >> onReset: aBlock [
+	"Evaluate aBlock whenever I am reset, to see what a call made at that moment does."
+
+	onReset := aBlock
+]
+
 { #category : 'class initialization' }
 OTSpanTestInstrumentation class >> reset [
 
 	super reset.
-	capturedSpan := nil
+	capturedSpan := nil.
+	onReset ifNotNil: [ :action | action value ]
 ]

@@ -74,11 +74,12 @@ OTMethodProxyInstaller class >> restoreMethodProxyArtifactsIn: aBehavior [
 
 { #category : 'actions' }
 OTMethodProxyInstaller class >> uninstallInstrumentation: anInstrumentation [
+	"Reset the instrumentation only once its proxies are gone, so that no call can run its hooks after it is reset."
 
-	anInstrumentation reset.
 	MpMethodProxy allSubInstancesDo: [ :proxy | proxy handler == anInstrumentation ifTrue: [ proxy uninstall ] ].
 	self cleanupInstrumentation: anInstrumentation.
-	MpMethodProxy enableInstrumentation "keep proxies enabled"
+	MpMethodProxy enableInstrumentation. "keep proxies enabled"
+	anInstrumentation reset
 ]
 
 { #category : 'private' }
@@ -86,9 +87,7 @@ OTMethodProxyInstaller >> instrument: aMethod [
 	"This is a private method, do not use this!
 	Install the method proxy on the instrumented method."
 
-	proxy install.
-	self useCallStateDeactivatorIn: proxy.
-	proxy enableInstrumentation
+	proxy install enableInstrumentation
 ]
 
 { #category : 'private' }
@@ -98,13 +97,4 @@ OTMethodProxyInstaller >> shouldInstrument: aMethod with: anInstrumentation [
 	(self class isMethodProxyArtifact: aMethod) ifTrue: [ ^ false ].
 	proxy := anInstrumentation methodProxyClass onMethod: aMethod handler: anInstrumentation.
 	^ true
-]
-
-{ #category : 'private' }
-OTMethodProxyInstaller >> useCallStateDeactivatorIn: aProxy [
-	"MpMethodProxy>>#install makes an MpDeactivator the unwind handler of the trap it installs. Make it an OTMethodProxyDeactivator, which also gives the instrumentation the state of the call. The trap keeps referring to the same object, so the installed trap method itself does not change."
-
-	aProxy trapMethod ifNil: [ ^ self ].
-	aProxy trapMethod literals do: [ :each |
-		(each isMemberOf: MpDeactivator) ifTrue: [ OTMethodProxyDeactivator adoptInstance: each ] ]
 ]

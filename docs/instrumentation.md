@@ -164,15 +164,32 @@ call would share them: two requests served at once would end each other's
 spans, and a method that calls itself would detach its caller's context and
 end the wrong span.
 
+Both backends follow the same rules:
+
+- Without an enter hook, the state is `nil`.
+- An enter hook that answers the instrumentation itself, as a method without
+  an explicit `^` does, gives no state: the other hooks receive `nil`.
+- The older hooks, without `state:`, still work: by default, the `state:`
+  variants call them. This does not hold when a superclass of your
+  instrumentation implements the `state:` variant: the framework runs that
+  implementation, and an override of the older hook in a subclass is skipped,
+  even one that calls `super`. Override the `state:` variant there instead.
+
 ### MetaLink Instrumentations
 
 Subclass `OTMetaLinkInstrumentation` and implement:
 
 - `onMethodEnter:`, which answers the state of the call;
-- `onMethodExit:withValue:state:`, run when the method returns or exits
-  through an exception;
-- `onMethodException:error:state:`, run when the method exits through an
-  unhandled exception.
+- `onMethodExit:withValue:state:`, run when the method returns or is cut
+  short, by an exception, a non-local return or the termination of its
+  process, with a `nil` value when it did not return;
+- `onMethodException:error:state:`, run once when an exception cuts the call
+  short, with that exception, as the call unwinds and before the exit hook.
+
+An exception that resumes does not cut the call short, so it does not run the
+exception hook: a `Notification` that nothing handles, or a `Warning` that a
+handler resumes, leaves the call running, and its signaller gets the
+resumption value.
 
 Typical shape:
 
@@ -186,12 +203,10 @@ onMethodEnter: arguments
 onMethodExit: arguments withValue: returnValue state: span
 
   "run cleanup, add span attributes, end the span of this call"
-  instrumenter end: span
+  span end
 ```
 
-Without an enter hook, the state is `nil`. The older hooks
-`onMethodExit:withValue:` and `onMethodException:error:` still work: the
-`state:` variants call them by default.
+The older hooks are `onMethodExit:withValue:` and `onMethodException:error:`.
 
 ### MethodProxy Instrumentations
 
@@ -200,9 +215,11 @@ Subclass `OTMethodProxyInstrumentation` and implement:
 - `beforeExecutionWithReceiver:arguments:`, which answers the state of the
   call;
 - `afterExecutionWithReceiver:arguments:returnValue:state:`, run when the
-  method returns normally;
-- `afterAbortedExecutionWithReceiver:arguments:state:`, run when the method
-  exits through an exception or a non-local return.
+  method returns, which answers the value the instrumented method returns;
+- `afterAbortedExecutionWithReceiver:arguments:state:`, run when the method is
+  cut short, by an exception, a non-local return or the termination of its
+  process. Without it, the after hook runs instead, with a `nil` return
+  value.
 
 Typical shape:
 
@@ -215,19 +232,23 @@ beforeExecutionWithReceiver: receiver arguments: arguments
 afterExecutionWithReceiver: receiver arguments: arguments returnValue: returnValue state: span
 
   "record data, end the span of this call, and answer the original return value"
-  instrumenter end: span.
+  span end.
   ^ returnValue
 
 afterAbortedExecutionWithReceiver: receiver arguments: arguments state: span
 
-  instrumenter end: span
+  span ifNotNil: [ span end ]
 ```
 
 The after hook answers the value the instrumented method returns, so answer
-`returnValue` unless you mean to change it. Without a before hook, the state
-is `nil`. The older hooks `afterExecutionWithReceiver:arguments:returnValue:`
-and `afterAbortedExecutionWithReceiver:arguments:` still work: the `state:`
-variants call them by default.
+`returnValue` unless you mean to change it. When the before or after hook
+itself raises, the abnormal-exit hook still runs, but receives a `nil` state,
+so that what the state holds is not cleaned up twice.
+
+The older hooks are `afterExecutionWithReceiver:arguments:returnValue:`,
+`afterAbortedExecutionWithReceiver:arguments:`, and MethodProxies' own unwind
+hook `aboutToReturnWithReceiver:arguments:`, which runs, when you override it,
+instead of the abnormal-exit hook.
 
 ## Using OTInstrumenter Inside An Instrumentation
 
@@ -265,11 +286,14 @@ onMethodExit: arguments withValue: returnValue state: state
   state ifNil: [ ^ self ].
   OpenTelemetry detachContext: state value.
   state key attributeAt: 'result.class' put: returnValue class name.
-  instrumenter end: state key
+  state key end
 ```
 
 A `nil` state here means the span was suppressed, so the exit and exception
-hooks have nothing to do.
+hooks have nothing to do. The exit hook ends the span through the state of the
+call, not through `instrumenter`: uninstalling an instrumentation resets its
+class-side variables, `instrumenter` included, while calls that entered before
+may still be running.
 
 Useful customization points on `OTInstrumenter` include:
 
@@ -294,6 +318,12 @@ OTAgentInstaller install.
 OTMyLibraryInstrumentationModule reinstall.
 OTMyLibraryRequestInstrumentation uninstall.
 ```
+
+Uninstalling an instrumentation removes its MetaLinks or proxies, then resets
+it, which clears its class-side variables. A call that entered the
+instrumented method before still runs its exit hooks when it leaves, so those
+hooks should rely on the state of the call rather than on class-side
+variables.
 
 ## Backend Adaptability
 

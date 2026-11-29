@@ -15,9 +15,10 @@ Class {
 
 { #category : 'actions' }
 OTMetaLinkInstaller class >> uninstallInstrumentation: anInstrumentation [
+	"Reset the instrumentation only once its links are gone, so that no call can run its hooks after it is reset."
 
-	anInstrumentation reset.
-	MetaLink allInstancesDo: [ :metalink | metalink metaObject == anInstrumentation ifTrue: [ metalink uninstall ] ]
+	MetaLink allInstancesDo: [ :metalink | metalink metaObject == anInstrumentation ifTrue: [ metalink uninstall ] ].
+	anInstrumentation reset
 ]
 
 { #category : 'API - configuration' }

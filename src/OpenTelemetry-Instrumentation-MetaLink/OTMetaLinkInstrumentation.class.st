@@ -9,14 +9,15 @@ Class {
 	#package : 'OpenTelemetry-Instrumentation-MetaLink'
 }
 
-{ #category : 'testing' }
-OTMetaLinkInstrumentation class >> hasHookAmong: selectors [
-	"Answer whether one of my subclasses implements one of these hooks."
+{ #category : 'private' }
+OTMetaLinkInstrumentation class >> enter: arguments [
+	"Run the enter hook and answer the state of the call: what the hook answered, or nil when it answered me, as a hook that does not return anything explicitly does."
 
-	^ selectors anySatisfy: [ :selector |
-			  | implementor |
-			  implementor := self classSide whichClassIncludesSelector: selector.
-			  implementor notNil and: [ implementor ~= OTMetaLinkInstrumentation class ] ]
+	| state |
+	state := self onMethodEnter: arguments.
+	^ state == self
+		  ifTrue: [ nil ]
+		  ifFalse: [ state ]
 ]
 
 { #category : 'testing' }
@@ -78,25 +79,25 @@ OTMetaLinkInstrumentation class >> metalinkSelector [
 OTMetaLinkInstrumentation class >> onMethodEnter: event [
 	"This method is executed BEFORE the instrumented method.
 	The event contains the RFMethodOperation plus the data requested in #configure:.
-	What I answer is the state of this call: it is given back to #onMethodExit:withValue:state: and #onMethodException:error:state: for this same call, so keep what this call needs there (a span, a context token) in it rather than in a class-side variable, which every process and every nested call would share."
+	What I answer is the state of this call: it is given back to #onMethodExit:withValue:state: and #onMethodException:error:state: for this same call, so keep what this call needs there (a span, a context token) in it rather than in a class-side variable, which every process and every nested call would share. Answering self, as a method that does not return anything explicitly does, gives no state: the other hooks receive nil."
 
 	^ nil
 ]
 
 { #category : 'evaluating' }
 OTMetaLinkInstrumentation class >> onMethodException: event error: anException [
-	"This method is executed when the instrumented method exits through an unhandled exception.
+	"This method is executed once when an exception cuts the instrumented method short, as the call unwinds, before #onMethodExit:withValue:. An exception that resumes does not run it.
 	The first argument contains the RFMethodOperation plus the data requested in #configure:.
-	The second contains the exception raised by the instrumented method."
+	The second contains the exception that cut the call short."
 
 	
 ]
 
 { #category : 'evaluating' }
 OTMetaLinkInstrumentation class >> onMethodException: event error: anException state: state [
-	"This method is executed when the instrumented method exits through an unhandled exception.
+	"This method is executed once when an exception cuts the instrumented method short, as the call unwinds, before #onMethodExit:withValue:state:. An exception that resumes does not run it.
 	The first argument contains the RFMethodOperation plus the data requested in #configure:.
-	The second contains the exception raised by the instrumented method.
+	The second contains the exception that cut the call short.
 	The third is what #onMethodEnter: answered for this call, or nil without an enter hook.
 	By default, run the hook without state."
 
@@ -114,7 +115,7 @@ OTMetaLinkInstrumentation class >> onMethodExit: event withValue: returnValue [
 
 { #category : 'evaluating' }
 OTMetaLinkInstrumentation class >> onMethodExit: event withValue: returnValue state: state [
-	"This method is executed AFTER the instrumented method, whether it returns or exits through an exception.
+	"This method is executed AFTER the instrumented method, whether it returns or is cut short, by an exception, a non-local return or the termination of its process.
 	The first argument contains the RFMethodOperation plus the data requested in #configure:.
 	The second contains the return value of the method, nil when it did not return.
 	The third is what #onMethodEnter: answered for this call, or nil without an enter hook.
@@ -149,14 +150,8 @@ OTMetaLinkInstrumentation class >> runBefore: arguments [
 { #category : 'private' }
 OTMetaLinkInstrumentation class >> runWithEnterAndExceptionHandling: arguments [
 
-	| state |
 	sampler ifNotNil: [ sampler shouldSample ifFalse: [ ^ arguments first value ] ].
-	state := self onMethodEnter: arguments.
-	^ [ arguments first value ]
-		  on: Exception
-		  do: [ :error |
-				  self onMethodException: arguments error: error state: state.
-				  error pass ]
+	^ self valueOf: arguments reportingExceptionsWithState: (self enter: arguments)
 ]
 
 { #category : 'private' }
@@ -164,7 +159,7 @@ OTMetaLinkInstrumentation class >> runWithEnterAndExit: arguments [
 
 	| returnValue state |
 	sampler ifNotNil: [ sampler shouldSample ifFalse: [ ^ arguments first value ] ].
-	state := self onMethodEnter: arguments.
+	state := self enter: arguments.
 	^ [ returnValue := arguments first value ] ensure: [ self onMethodExit: arguments withValue: returnValue state: state ]
 ]
 
@@ -173,24 +168,16 @@ OTMetaLinkInstrumentation class >> runWithEnterExitAndExceptionHandling: argumen
 
 	| returnValue state |
 	sampler ifNotNil: [ sampler shouldSample ifFalse: [ ^ arguments first value ] ].
-	state := self onMethodEnter: arguments.
-	^ [
-		  [ returnValue := arguments first value ]
-			  on: Exception
-			  do: [ :error |
-					  self onMethodException: arguments error: error state: state.
-					  error pass ] ] ensure: [ self onMethodExit: arguments withValue: returnValue state: state ]
+	state := self enter: arguments.
+	^ [ returnValue := self valueOf: arguments reportingExceptionsWithState: state ] ensure: [
+		  self onMethodExit: arguments withValue: returnValue state: state ]
 ]
 
 { #category : 'private' }
 OTMetaLinkInstrumentation class >> runWithExceptionHandling: arguments [
 
 	sampler ifNotNil: [ sampler shouldSample ifFalse: [ ^ arguments first value ] ].
-	^ [ arguments first value ]
-		  on: Exception
-		  do: [ :error |
-				  self onMethodException: arguments error: error state: nil.
-				  error pass ]
+	^ self valueOf: arguments reportingExceptionsWithState: nil
 ]
 
 { #category : 'private' }
@@ -206,12 +193,8 @@ OTMetaLinkInstrumentation class >> runWithExitAndExceptionHandling: arguments [
 
 	| returnValue |
 	sampler ifNotNil: [ sampler shouldSample ifFalse: [ ^ arguments first value ] ].
-	^ [
-		  [ returnValue := arguments first value ]
-			  on: Exception
-			  do: [ :error |
-					  self onMethodException: arguments error: error state: nil.
-					  error pass ] ] ensure: [ self onMethodExit: arguments withValue: returnValue state: nil ]
+	^ [ returnValue := self valueOf: arguments reportingExceptionsWithState: nil ] ensure: [
+		  self onMethodExit: arguments withValue: returnValue state: nil ]
 ]
 
 { #category : 'configuring' }
@@ -230,4 +213,24 @@ OTMetaLinkInstrumentation class >> usesMethodExceptionHook [
 OTMetaLinkInstrumentation class >> usesMethodExitHook [
 
 	^ self hasMethodExitHook
+]
+
+{ #category : 'private' }
+OTMetaLinkInstrumentation class >> valueOf: arguments reportingExceptionsWithState: state [
+	"Run the instrumented method. When an exception cuts the call short, run the exception hook once, with that exception, while the call unwinds. An exception that resumes does not run it, and its signaller gets the resumption value."
+
+	| exception |
+	^ [
+		  [ arguments first value ]
+			  on: Exception
+			  do: [ :error |
+					  exception := error.
+					  error isResumable
+						  ifTrue: [
+								  | resumptionValue |
+								  resumptionValue := error outer.
+								  exception := nil.
+								  error resume: resumptionValue ]
+						  ifFalse: [ error pass ] ] ] ifCurtailed: [
+		  exception ifNotNil: [ self onMethodException: arguments error: exception state: state ] ]
 ]

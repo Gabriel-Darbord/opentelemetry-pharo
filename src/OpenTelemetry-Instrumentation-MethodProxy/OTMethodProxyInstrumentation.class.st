@@ -12,15 +12,19 @@ Class {
 
 { #category : 'evaluating' }
 OTMethodProxyInstrumentation class >> aboutToReturnWithReceiver: receiver arguments: arguments [
-	"MethodProxy invokes this hook during stack unwind for abnormal exits and non-local returns, from a proxy that keeps no state for the call."
+	"The unwind hook of MethodProxies, for abnormal exits and non-local returns. The proxies of OpenTelemetry run #aboutToReturnWithReceiver:arguments:state: instead, which runs me when a subclass overrides me.
+	By default, run the abnormal-exit hook."
 
-	^ self aboutToReturnWithReceiver: receiver arguments: arguments state: nil
+	^ self afterAbortedExecutionWithReceiver: receiver arguments: arguments
 ]
 
 { #category : 'evaluating' }
 OTMethodProxyInstrumentation class >> aboutToReturnWithReceiver: receiver arguments: arguments state: state [
-	"The proxies of OpenTelemetry invoke this hook during stack unwind for abnormal exits and non-local returns, with what #beforeExecutionWithReceiver:arguments: answered for this call. Delegate through a dedicated abnormal-exit hook so subclasses can distinguish unwind handling from normal returns."
+	"The proxies of OpenTelemetry invoke this hook during stack unwind, when a call is cut short by an exception, a non-local return or the termination of its process, with what #beforeExecutionWithReceiver:arguments: answered for this call.
+	By default, run #aboutToReturnWithReceiver:arguments: when a subclass overrides it, and otherwise the abnormal-exit hook, so that subclasses can distinguish unwind handling from normal returns."
 
+	(self hasHookAmong: #( #aboutToReturnWithReceiver:arguments: )) ifTrue: [
+		^ self aboutToReturnWithReceiver: receiver arguments: arguments ].
 	^ self afterAbortedExecutionWithReceiver: receiver arguments: arguments state: state
 ]
 
@@ -33,11 +37,17 @@ OTMethodProxyInstrumentation class >> afterAbortedExecutionWithReceiver: receive
 
 { #category : 'evaluating' }
 OTMethodProxyInstrumentation class >> afterAbortedExecutionWithReceiver: receiver arguments: arguments state: state [
-	"This method is executed when the instrumented method exits abnormally, through an exception or a non-local return.
-	state is what #beforeExecutionWithReceiver:arguments: answered for this call, or nil without a before hook.
-	By default, run the hook without state."
+	"This method is executed when the instrumented method is cut short, by an exception, a non-local return or the termination of its process.
+	state is what #beforeExecutionWithReceiver:arguments: answered for this call, or nil without a before hook, or when the before or after hook itself raised.
+	By default, run #afterAbortedExecutionWithReceiver:arguments: when a subclass overrides it, and otherwise the after hook with a nil return value."
 
-	^ self afterAbortedExecutionWithReceiver: receiver arguments: arguments
+	(self hasHookAmong: #( #afterAbortedExecutionWithReceiver:arguments: )) ifTrue: [
+		^ self afterAbortedExecutionWithReceiver: receiver arguments: arguments ].
+	^ self
+		  afterExecutionWithReceiver: receiver
+		  arguments: arguments
+		  returnValue: nil
+		  state: state
 ]
 
 { #category : 'evaluating' }
@@ -61,7 +71,7 @@ OTMethodProxyInstrumentation class >> afterExecutionWithReceiver: receiver argum
 { #category : 'evaluating' }
 OTMethodProxyInstrumentation class >> beforeExecutionWithReceiver: receiver arguments: arguments [
 	"This method is executed BEFORE the instrumented method.
-	What I answer is the state of this call: it is given back to #afterExecutionWithReceiver:arguments:returnValue:state: and #afterAbortedExecutionWithReceiver:arguments:state: for this same call, so keep what this call needs there (a span, a context token) in it rather than in a class-side variable, which every process and every nested call would share."
+	What I answer is the state of this call: it is given back to #afterExecutionWithReceiver:arguments:returnValue:state: and #afterAbortedExecutionWithReceiver:arguments:state: for this same call, so keep what this call needs there (a span, a context token) in it rather than in a class-side variable, which every process and every nested call would share. Answering self, as a method that does not return anything explicitly does, gives no state: the other hooks receive nil."
 
 	^ nil
 ]
@@ -84,16 +94,6 @@ OTMethodProxyInstrumentation class >> hasAfterHook [
 OTMethodProxyInstrumentation class >> hasBeforeHook [
 
 	^ self hasHookAmong: #( #beforeExecutionWithReceiver:arguments: )
-]
-
-{ #category : 'testing' }
-OTMethodProxyInstrumentation class >> hasHookAmong: selectors [
-	"Answer whether one of my subclasses implements one of these hooks."
-
-	^ selectors anySatisfy: [ :selector |
-			  | implementor |
-			  implementor := self classSide whichClassIncludesSelector: selector.
-			  implementor notNil and: [ implementor ~= OTMethodProxyInstrumentation class ] ]
 ]
 
 { #category : 'configuring' }
