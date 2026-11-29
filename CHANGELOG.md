@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.5.0
 
 - A process keeps the current context it set while other processes set
   theirs, or preempt it as it does. They all shared the table of current

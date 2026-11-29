@@ -877,7 +877,7 @@ OTTracerProvider class >> sdkDisabled [
 OTTracerProvider class >> sdkVersion [
 	"The release this code belongs to, which the release pull request sets."
 
-	^ '1.4.0'
+	^ '1.5.0'
 ]
 
 { #category : 'instance creation' }
