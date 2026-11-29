@@ -132,7 +132,7 @@ OTSpan class >> currentContext: aContext [
 { #category : 'private' }
 OTSpan class >> currentContextsByProcess [
 
-	^ OTClassStateStore valueAt: #otCurrentContextsByProcess forClass: self ifAbsentPut: [ WeakIdentityKeyDictionary new ]
+	^ OTClassStateStore valueAt: #otCurrentContextsByProcess forClass: self ifAbsentPut: [ OTSynchronizedWeakIdentityKeyDictionary new ]
 ]
 
 { #category : 'private - logging' }
