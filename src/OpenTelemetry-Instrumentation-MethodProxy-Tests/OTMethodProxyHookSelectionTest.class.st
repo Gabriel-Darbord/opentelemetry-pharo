@@ -74,9 +74,9 @@ OTMethodProxyHookSelectionTest >> testBeforeOnlyInstrumentationUsesBefore [
 ]
 
 { #category : 'tests' }
-OTMethodProxyHookSelectionTest >> testCombinedInstrumentationKeepsOriginalMethodProxy [
+OTMethodProxyHookSelectionTest >> testCombinedInstrumentationUsesBeforeAfterProxy [
 
-	self assert: OTMethodProxyTestInstrumentation methodProxyClass identicalTo: MpMethodProxy.
+	self assert: OTMethodProxyTestInstrumentation methodProxyClass identicalTo: OTMethodProxyBeforeAfter.
 	self
 		assertTrapFor: OTMethodProxyTestInstrumentation
 		selector: #answer

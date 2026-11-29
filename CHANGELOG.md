@@ -10,6 +10,17 @@
   keeps the contexts its processes set.
 - In Pharo 10, the table of current contexts drops the context of a process
   that ended once the process is collected. It kept every one.
+- Instrumentation hooks pass per-call state. What `onMethodEnter:` or
+  `beforeExecutionWithReceiver:arguments:` answers is handed back to the new
+  `onMethodExit:withValue:state:` and `onMethodException:error:state:`
+  (MetaLink), or `afterExecutionWithReceiver:arguments:returnValue:state:` and
+  `afterAbortedExecutionWithReceiver:arguments:state:` (MethodProxy), for the
+  same call, also when an exception unwinds it. Keep a call's span and context
+  token there instead of in class-side variables, which every process and
+  every nested call shares. The older hooks still work, since the `state:`
+  variants call them by default.
+- An instrumentation with both a before and an after hook installs
+  `OTMethodProxyBeforeAfter` instead of `MpMethodProxy`.
 
 ## v1.4.0
 

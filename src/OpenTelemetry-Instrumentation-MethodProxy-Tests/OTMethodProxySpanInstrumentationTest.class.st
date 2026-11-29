@@ -37,6 +37,12 @@ OTMethodProxySpanInstrumentationTest >> tearDown [
 ]
 
 { #category : 'tests' }
+OTMethodProxySpanInstrumentationTest >> testConcurrentCallsKeepTheirOwnSpans [
+
+	self assertConcurrentCallsKeepTheirOwnSpans
+]
+
+{ #category : 'tests' }
 OTMethodProxySpanInstrumentationTest >> testDefaultSpanKind [
 
 	target answer.
@@ -48,6 +54,26 @@ OTMethodProxySpanInstrumentationTest >> testDefaultSpanName [
 
 	target answer.
 	self assert: self instrumentation capturedSpan name equals: (OTTestTarget >> #answer) name
+]
+
+{ #category : 'tests' }
+OTMethodProxySpanInstrumentationTest >> testNestedSpansOfRecursiveCalls [
+
+	self instrumentation allowNestedSpans.
+	self assert: self assertRecursiveCallsNestSpans startedSpans size equals: 4
+]
+
+{ #category : 'tests' }
+OTMethodProxySpanInstrumentationTest >> testNestedSpansOfUnwoundRecursiveCalls [
+
+	self instrumentation allowNestedSpans.
+	self assert: self assertUnwoundRecursiveCallsEndTheirSpans startedSpans size equals: 4
+]
+
+{ #category : 'tests' }
+OTMethodProxySpanInstrumentationTest >> testRecursiveCallsNestSpans [
+
+	self assertRecursiveCallsNestSpans
 ]
 
 { #category : 'tests' }
@@ -107,4 +133,10 @@ OTMethodProxySpanInstrumentationTest >> testSpanSuppression [
 	target suppressedAnswer.
 	span := self instrumentation capturedSpan.
 	self assert: (span attributes includesKey: 'suppressed')
+]
+
+{ #category : 'tests' }
+OTMethodProxySpanInstrumentationTest >> testUnwoundRecursiveCallsEndTheirSpans [
+
+	self assertUnwoundRecursiveCallsEndTheirSpans
 ]

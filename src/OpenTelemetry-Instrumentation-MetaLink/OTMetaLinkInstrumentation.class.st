@@ -10,27 +10,31 @@ Class {
 }
 
 { #category : 'testing' }
+OTMetaLinkInstrumentation class >> hasHookAmong: selectors [
+	"Answer whether one of my subclasses implements one of these hooks."
+
+	^ selectors anySatisfy: [ :selector |
+			  | implementor |
+			  implementor := self classSide whichClassIncludesSelector: selector.
+			  implementor notNil and: [ implementor ~= OTMetaLinkInstrumentation class ] ]
+]
+
+{ #category : 'testing' }
 OTMetaLinkInstrumentation class >> hasMethodEnterHook [
 
-	| implementor |
-	implementor := self classSide whichClassIncludesSelector: #onMethodEnter:.
-	^ implementor notNil and: [ implementor ~= OTMetaLinkInstrumentation class ]
+	^ self hasHookAmong: #( #onMethodEnter: )
 ]
 
 { #category : 'testing' }
 OTMetaLinkInstrumentation class >> hasMethodExceptionHook [
 
-	| implementor |
-	implementor := self classSide whichClassIncludesSelector: #onMethodException:error:.
-	^ implementor notNil and: [ implementor ~= OTMetaLinkInstrumentation class ]
+	^ self hasHookAmong: #( #onMethodException:error: #onMethodException:error:state: )
 ]
 
 { #category : 'testing' }
 OTMetaLinkInstrumentation class >> hasMethodExitHook [
 
-	| implementor |
-	implementor := self classSide whichClassIncludesSelector: #onMethodExit:withValue:.
-	^ implementor notNil and: [ implementor ~= OTMetaLinkInstrumentation class ]
+	^ self hasHookAmong: #( #onMethodExit:withValue: #onMethodExit:withValue:state: )
 ]
 
 { #category : 'configuring' }
@@ -73,9 +77,10 @@ OTMetaLinkInstrumentation class >> metalinkSelector [
 { #category : 'evaluating' }
 OTMetaLinkInstrumentation class >> onMethodEnter: event [
 	"This method is executed BEFORE the instrumented method.
-	The event contains the RFMethodOperation plus the data requested in #configure:."
+	The event contains the RFMethodOperation plus the data requested in #configure:.
+	What I answer is the state of this call: it is given back to #onMethodExit:withValue:state: and #onMethodException:error:state: for this same call, so keep what this call needs there (a span, a context token) in it rather than in a class-side variable, which every process and every nested call would share."
 
-	
+	^ nil
 ]
 
 { #category : 'evaluating' }
@@ -88,12 +93,34 @@ OTMetaLinkInstrumentation class >> onMethodException: event error: anException [
 ]
 
 { #category : 'evaluating' }
+OTMetaLinkInstrumentation class >> onMethodException: event error: anException state: state [
+	"This method is executed when the instrumented method exits through an unhandled exception.
+	The first argument contains the RFMethodOperation plus the data requested in #configure:.
+	The second contains the exception raised by the instrumented method.
+	The third is what #onMethodEnter: answered for this call, or nil without an enter hook.
+	By default, run the hook without state."
+
+	self onMethodException: event error: anException
+]
+
+{ #category : 'evaluating' }
 OTMetaLinkInstrumentation class >> onMethodExit: event withValue: returnValue [
 	"This method is executed AFTER the instrumented method.
 	The first argument contains the RFMethodOperation plus the data requested in #configure:.
 	The second contains the return value of the method."
 
 	
+]
+
+{ #category : 'evaluating' }
+OTMetaLinkInstrumentation class >> onMethodExit: event withValue: returnValue state: state [
+	"This method is executed AFTER the instrumented method, whether it returns or exits through an exception.
+	The first argument contains the RFMethodOperation plus the data requested in #configure:.
+	The second contains the return value of the method, nil when it did not return.
+	The third is what #onMethodEnter: answered for this call, or nil without an enter hook.
+	By default, run the hook without state."
+
+	self onMethodExit: event withValue: returnValue
 ]
 
 { #category : 'private' }
@@ -122,36 +149,37 @@ OTMetaLinkInstrumentation class >> runBefore: arguments [
 { #category : 'private' }
 OTMetaLinkInstrumentation class >> runWithEnterAndExceptionHandling: arguments [
 
+	| state |
 	sampler ifNotNil: [ sampler shouldSample ifFalse: [ ^ arguments first value ] ].
-	self onMethodEnter: arguments.
+	state := self onMethodEnter: arguments.
 	^ [ arguments first value ]
 		  on: Exception
 		  do: [ :error |
-				  self onMethodException: arguments error: error.
+				  self onMethodException: arguments error: error state: state.
 				  error pass ]
 ]
 
 { #category : 'private' }
 OTMetaLinkInstrumentation class >> runWithEnterAndExit: arguments [
 
-	| returnValue |
+	| returnValue state |
 	sampler ifNotNil: [ sampler shouldSample ifFalse: [ ^ arguments first value ] ].
-	self onMethodEnter: arguments.
-	^ [ returnValue := arguments first value ] ensure: [ self onMethodExit: arguments withValue: returnValue ]
+	state := self onMethodEnter: arguments.
+	^ [ returnValue := arguments first value ] ensure: [ self onMethodExit: arguments withValue: returnValue state: state ]
 ]
 
 { #category : 'private' }
 OTMetaLinkInstrumentation class >> runWithEnterExitAndExceptionHandling: arguments [
 
-	| returnValue |
+	| returnValue state |
 	sampler ifNotNil: [ sampler shouldSample ifFalse: [ ^ arguments first value ] ].
-	self onMethodEnter: arguments.
+	state := self onMethodEnter: arguments.
 	^ [
 		  [ returnValue := arguments first value ]
 			  on: Exception
 			  do: [ :error |
-					  self onMethodException: arguments error: error.
-					  error pass ] ] ensure: [ self onMethodExit: arguments withValue: returnValue ]
+					  self onMethodException: arguments error: error state: state.
+					  error pass ] ] ensure: [ self onMethodExit: arguments withValue: returnValue state: state ]
 ]
 
 { #category : 'private' }
@@ -161,7 +189,7 @@ OTMetaLinkInstrumentation class >> runWithExceptionHandling: arguments [
 	^ [ arguments first value ]
 		  on: Exception
 		  do: [ :error |
-				  self onMethodException: arguments error: error.
+				  self onMethodException: arguments error: error state: nil.
 				  error pass ]
 ]
 
@@ -170,7 +198,7 @@ OTMetaLinkInstrumentation class >> runWithExit: arguments [
 
 	| returnValue |
 	sampler ifNotNil: [ sampler shouldSample ifFalse: [ ^ arguments first value ] ].
-	^ [ returnValue := arguments first value ] ensure: [ self onMethodExit: arguments withValue: returnValue ]
+	^ [ returnValue := arguments first value ] ensure: [ self onMethodExit: arguments withValue: returnValue state: nil ]
 ]
 
 { #category : 'private' }
@@ -182,8 +210,8 @@ OTMetaLinkInstrumentation class >> runWithExitAndExceptionHandling: arguments [
 		  [ returnValue := arguments first value ]
 			  on: Exception
 			  do: [ :error |
-					  self onMethodException: arguments error: error.
-					  error pass ] ] ensure: [ self onMethodExit: arguments withValue: returnValue ]
+					  self onMethodException: arguments error: error state: nil.
+					  error pass ] ] ensure: [ self onMethodExit: arguments withValue: returnValue state: nil ]
 ]
 
 { #category : 'configuring' }

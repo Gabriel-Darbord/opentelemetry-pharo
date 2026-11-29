@@ -2,13 +2,18 @@ Class {
 	#name : 'OTSpanTestInstrumentation',
 	#superclass : 'OTMetaLinkTestInstrumentation',
 	#classInstVars : [
-		'capturedSpan',
-		'suppressed',
-		'currentContextToken'
+		'capturedSpan'
 	],
 	#category : 'OpenTelemetry-Instrumentation-MetaLink-Tests',
 	#package : 'OpenTelemetry-Instrumentation-MetaLink-Tests'
 }
+
+{ #category : 'configuring' }
+OTSpanTestInstrumentation class >> allowNestedSpans [
+	"Start a span in every call, even nested in another one."
+
+	instrumenter spanSuppressionStrategy: [ :span :kind | false ]
+]
 
 { #category : 'instrumenting' }
 OTSpanTestInstrumentation class >> capturedSpan [
@@ -24,48 +29,49 @@ OTSpanTestInstrumentation class >> defineInstrumenter [
 ]
 
 { #category : 'private' }
-OTSpanTestInstrumentation class >> finishCapturedSpanMarkingSuccess: aBoolean [
+OTSpanTestInstrumentation class >> finishSpan: aSpan markingSuccess: aBoolean [
 
-	capturedSpan attributeAt: 'exit' put: #OK.
-	(aBoolean and: [ capturedSpan status = OTSpan unset ]) ifTrue: [ capturedSpan setStatus: OTSpan ok ].
-	instrumenter end: capturedSpan
+	capturedSpan := aSpan.
+	aSpan attributeAt: 'exit' put: #OK.
+	(aBoolean and: [ aSpan status = OTSpan unset ]) ifTrue: [ aSpan setStatus: OTSpan ok ].
+	instrumenter end: aSpan
 ]
 
 { #category : 'evaluating' }
 OTSpanTestInstrumentation class >> onMethodEnter: event [
+	"Answer the state of this call: the span it started and the token of the context that makes that span current, or nil when the span is suppressed."
 
-	| request |
+	| request span |
 	request := event first method.
-	(suppressed := (instrumenter shouldStartUnder: OTSpan current request: request) not) ifTrue: [
+	(instrumenter shouldStartUnder: OTSpan current request: request) ifFalse: [
 			capturedSpan := OTSpan current.
-			^ capturedSpan attributeAt: 'suppressed' put: true ].
-	capturedSpan := instrumenter startRequest: request.
-	currentContextToken := OpenTelemetry attachContext: (OpenTelemetry currentContext withSpan: capturedSpan).
-	capturedSpan attributeAt: 'enter' put: #OK
+			capturedSpan attributeAt: 'suppressed' put: true.
+			^ nil ].
+	span := instrumenter startRequest: request.
+	capturedSpan := span.
+	span attributeAt: 'enter' put: #OK.
+	^ span -> (OpenTelemetry attachContext: (OpenTelemetry currentContext withSpan: span))
 ]
 
 { #category : 'evaluating' }
-OTSpanTestInstrumentation class >> onMethodException: event error: anException [
+OTSpanTestInstrumentation class >> onMethodException: event error: anException state: state [
 
-	suppressed ifTrue: [ ^ self ].
-	capturedSpan setStatus: OTSpan error description: anException description.
-	capturedSpan recordException: anException
+	state ifNil: [ ^ self ].
+	state key setStatus: OTSpan error description: anException description.
+	state key recordException: anException
 ]
 
 { #category : 'evaluating' }
-OTSpanTestInstrumentation class >> onMethodExit: event withValue: returnValue [
+OTSpanTestInstrumentation class >> onMethodExit: event withValue: returnValue state: state [
 
-	suppressed ifTrue: [ "suppress only once" ^ suppressed := false ].
-	OpenTelemetry detachContext: currentContextToken.
-	currentContextToken := nil.
-	self finishCapturedSpanMarkingSuccess: true
+	state ifNil: [ ^ self ].
+	OpenTelemetry detachContext: state value.
+	self finishSpan: state key markingSuccess: true
 ]
 
 { #category : 'class initialization' }
 OTSpanTestInstrumentation class >> reset [
 
 	super reset.
-	capturedSpan := nil.
-	suppressed := false.
-	currentContextToken := nil
+	capturedSpan := nil
 ]

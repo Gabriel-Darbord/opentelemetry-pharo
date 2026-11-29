@@ -34,6 +34,12 @@ OTSpanInstrumentationTest >> tearDown [
 ]
 
 { #category : 'tests' }
+OTSpanInstrumentationTest >> testConcurrentCallsKeepTheirOwnSpans [
+
+	self assertConcurrentCallsKeepTheirOwnSpans
+]
+
+{ #category : 'tests' }
 OTSpanInstrumentationTest >> testDefaultSpanKind [
 
 	target answer.
@@ -67,6 +73,20 @@ OTSpanInstrumentationTest >> testMethodSenderReificationBuildsAValidAst [
 ]
 
 { #category : 'tests' }
+OTSpanInstrumentationTest >> testNestedSpansOfRecursiveCalls [
+
+	self instrumentation allowNestedSpans.
+	self assert: self assertRecursiveCallsNestSpans startedSpans size equals: 4
+]
+
+{ #category : 'tests' }
+OTSpanInstrumentationTest >> testNestedSpansOfUnwoundRecursiveCalls [
+
+	self instrumentation allowNestedSpans.
+	self assert: self assertUnwoundRecursiveCallsEndTheirSpans startedSpans size equals: 4
+]
+
+{ #category : 'tests' }
 OTSpanInstrumentationTest >> testRecordException [
 
 	[
@@ -80,6 +100,12 @@ OTSpanInstrumentationTest >> testRecordException [
 		self assert: span statusDescription equals: error description.
 		self assert: (exceptionEvent attributeAt: 'exception.message') equals: error messageText.
 		self assert: (exceptionEvent attributeAt: 'exception.type') equals: error class name asString ]
+]
+
+{ #category : 'tests' }
+OTSpanInstrumentationTest >> testRecursiveCallsNestSpans [
+
+	self assertRecursiveCallsNestSpans
 ]
 
 { #category : 'tests' }
@@ -129,4 +155,10 @@ OTSpanInstrumentationTest >> testSpanSuppression [
 	target suppressedAnswer.
 	span := self instrumentation capturedSpan.
 	self assert: (span attributes includesKey: 'suppressed')
+]
+
+{ #category : 'tests' }
+OTSpanInstrumentationTest >> testUnwoundRecursiveCallsEndTheirSpans [
+
+	self assertUnwoundRecursiveCallsEndTheirSpans
 ]

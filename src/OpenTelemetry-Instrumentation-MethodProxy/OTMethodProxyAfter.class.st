@@ -27,7 +27,7 @@ OTMethodProxyAfter class >> prototypeTrap [
 	result := self originalMessage.
 	process shiftLevelUp.
 	wasMeta := true.
-	result := #handler afterExecutionWithReceiver: self arguments: #argumentList returnValue: result.
+	result := #handler afterExecutionWithReceiver: self arguments: #argumentList returnValue: result state: nil.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -51,7 +51,11 @@ OTMethodProxyAfter class >> trapMethod [
 	result := self trapMethod.
 	process shiftLevelUp.
 	wasMeta := true.
-	result := #handler afterExecutionWithReceiver: self arguments: {  } returnValue: result.
+	result := #handler
+		          afterExecutionWithReceiver: self
+		          arguments: {  }
+		          returnValue: result
+		          state: nil.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -75,7 +79,11 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 [
 	result := self trapMethodwith: arg1.
 	process shiftLevelUp.
 	wasMeta := true.
-	result := #handler afterExecutionWithReceiver: self arguments: { arg1 } returnValue: result.
+	result := #handler
+		          afterExecutionWithReceiver: self
+		          arguments: { arg1 }
+		          returnValue: result
+		          state: nil.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -104,7 +112,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 [
 		          arguments: {
 				          arg1.
 				          arg2 }
-		          returnValue: result.
+		          returnValue: result
+		          state: nil.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -134,7 +143,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 [
 				          arg1.
 				          arg2.
 				          arg3 }
-		          returnValue: result.
+		          returnValue: result
+		          state: nil.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -179,7 +189,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg2.
 				          arg3.
 				          arg4 }
-		          returnValue: result.
+		          returnValue: result
+		          state: nil.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -228,7 +239,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg3.
 				          arg4.
 				          arg5 }
-		          returnValue: result.
+		          returnValue: result
+		          state: nil.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -281,7 +293,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg4.
 				          arg5.
 				          arg6 }
-		          returnValue: result.
+		          returnValue: result
+		          state: nil.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -338,7 +351,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg5.
 				          arg6.
 				          arg7 }
-		          returnValue: result.
+		          returnValue: result
+		          state: nil.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -399,7 +413,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg6.
 				          arg7.
 				          arg8 }
-		          returnValue: result.
+		          returnValue: result
+		          state: nil.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -464,7 +479,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg7.
 				          arg8.
 				          arg9 }
-		          returnValue: result.
+		          returnValue: result
+		          state: nil.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -533,7 +549,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg8.
 				          arg9.
 				          arg10 }
-		          returnValue: result.
+		          returnValue: result
+		          state: nil.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -606,7 +623,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg9.
 				          arg10.
 				          arg11 }
-		          returnValue: result.
+		          returnValue: result
+		          state: nil.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -683,7 +701,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg10.
 				          arg11.
 				          arg12 }
-		          returnValue: result.
+		          returnValue: result
+		          state: nil.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -764,7 +783,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg11.
 				          arg12.
 				          arg13 }
-		          returnValue: result.
+		          returnValue: result
+		          state: nil.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -849,7 +869,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg12.
 				          arg13.
 				          arg14 }
-		          returnValue: result.
+		          returnValue: result
+		          state: nil.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.
@@ -938,7 +959,8 @@ OTMethodProxyAfter class >> trapMethodwith: arg1 with: arg2 with: arg3 with: arg
 				          arg13.
 				          arg14.
 				          arg15 }
-		          returnValue: result.
+		          returnValue: result
+		          state: nil.
 	process shiftLevelDown.
 	wasMeta := false.
 	complete := true.

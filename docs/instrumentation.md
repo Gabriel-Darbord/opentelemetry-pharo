@@ -152,44 +152,82 @@ receiver, argument list, and return value.
 
 ## Hook Protocol By Backend
 
+Hooks are class-side methods: one instrumentation class serves every call of
+every instrumented method, in every process. Whatever one call needs from its
+enter hook in its exit hook, such as the span it started or the token of the
+context it attached, is the *state of that call*. The enter hook answers it,
+and the framework hands it back to the exit and exception hooks of that same
+call.
+
+Do not keep such state in class-side variables. Every process and every nested
+call would share them: two requests served at once would end each other's
+spans, and a method that calls itself would detach its caller's context and
+end the wrong span.
+
 ### MetaLink Instrumentations
 
 Subclass `OTMetaLinkInstrumentation` and implement:
 
-- `onMethodEnter:`
-- `onMethodExit:withValue:`
+- `onMethodEnter:`, which answers the state of the call;
+- `onMethodExit:withValue:state:`, run when the method returns or exits
+  through an exception;
+- `onMethodException:error:state:`, run when the method exits through an
+  unhandled exception.
 
 Typical shape:
 
 ```smalltalk
 onMethodEnter: arguments
 
-  "arguments first is the RFMethodOperation"
+  "arguments first is the RFMethodOperation.
+  Answer what onMethodExit:withValue:state: needs for this call."
+  ^ instrumenter startRequest: arguments first method
 
-onMethodExit: arguments withValue: returnValue
+onMethodExit: arguments withValue: returnValue state: span
 
-  "run cleanup, add span attributes, end spans"
+  "run cleanup, add span attributes, end the span of this call"
+  instrumenter end: span
 ```
+
+Without an enter hook, the state is `nil`. The older hooks
+`onMethodExit:withValue:` and `onMethodException:error:` still work: the
+`state:` variants call them by default.
 
 ### MethodProxy Instrumentations
 
 Subclass `OTMethodProxyInstrumentation` and implement:
 
-- `beforeExecutionWithReceiver:arguments:`
-- `afterExecutionWithReceiver:arguments:returnValue:`
+- `beforeExecutionWithReceiver:arguments:`, which answers the state of the
+  call;
+- `afterExecutionWithReceiver:arguments:returnValue:state:`, run when the
+  method returns normally;
+- `afterAbortedExecutionWithReceiver:arguments:state:`, run when the method
+  exits through an exception or a non-local return.
 
 Typical shape:
 
 ```smalltalk
 beforeExecutionWithReceiver: receiver arguments: arguments
 
-  "start work before the proxied method runs"
+  "start work before the proxied method runs, and answer its state"
+  ^ instrumenter startRequest: thisContext sender method
 
-afterExecutionWithReceiver: receiver arguments: arguments returnValue: returnValue
+afterExecutionWithReceiver: receiver arguments: arguments returnValue: returnValue state: span
 
-  "record data and answer the original return value"
+  "record data, end the span of this call, and answer the original return value"
+  instrumenter end: span.
   ^ returnValue
+
+afterAbortedExecutionWithReceiver: receiver arguments: arguments state: span
+
+  instrumenter end: span
 ```
+
+The after hook answers the value the instrumented method returns, so answer
+`returnValue` unless you mean to change it. Without a before hook, the state
+is `nil`. The older hooks `afterExecutionWithReceiver:arguments:returnValue:`
+and `afterAbortedExecutionWithReceiver:arguments:` still work: the `state:`
+variants call them by default.
 
 ## Using OTInstrumenter Inside An Instrumentation
 
@@ -204,18 +242,34 @@ defineInstrumenter
   instrumenter := OTInstrumenter forInstrumentationNamed: 'my-library'
 ```
 
-You can then use it from your hooks:
+You can then use it from your hooks. To make the span current while the
+method runs, so that spans started inside it become its children, attach a
+context and keep the token in the state of the call:
 
 ```smalltalk
 onMethodEnter: arguments
 
-  span := instrumenter startRequest: arguments first method
+  | span |
+  (instrumenter shouldStartUnder: OTSpan current request: arguments first method)
+    ifFalse: [ ^ nil ].
+  span := instrumenter startRequest: arguments first method.
+  ^ span -> (OpenTelemetry attachContext: (OpenTelemetry currentContext withSpan: span))
 
-onMethodExit: arguments withValue: returnValue
+onMethodException: arguments error: anException state: state
 
-  span attributeAt: 'result.class' put: returnValue class name.
-  instrumenter end: span
+  state ifNil: [ ^ self ].
+  state key recordException: anException
+
+onMethodExit: arguments withValue: returnValue state: state
+
+  state ifNil: [ ^ self ].
+  OpenTelemetry detachContext: state value.
+  state key attributeAt: 'result.class' put: returnValue class name.
+  instrumenter end: state key
 ```
+
+A `nil` state here means the span was suppressed, so the exit and exception
+hooks have nothing to do.
 
 Useful customization points on `OTInstrumenter` include:
 

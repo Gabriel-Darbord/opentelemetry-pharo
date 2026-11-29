@@ -7,45 +7,51 @@ Class {
 	#name : 'OTMethodProxySpanTestInstrumentation',
 	#superclass : 'OTMethodProxyInstrumentation',
 	#classInstVars : [
-		'capturedSpan',
-		'suppressed',
-		'currentContextToken'
+		'capturedSpan'
 	],
 	#category : 'OpenTelemetry-Instrumentation-MethodProxy-Tests',
 	#package : 'OpenTelemetry-Instrumentation-MethodProxy-Tests'
 }
 
 { #category : 'evaluating' }
-OTMethodProxySpanTestInstrumentation class >> afterAbortedExecutionWithReceiver: receiver arguments: arguments [
+OTMethodProxySpanTestInstrumentation class >> afterAbortedExecutionWithReceiver: receiver arguments: arguments state: state [
 
-	suppressed ifTrue: [ ^ suppressed := false ].
-	OpenTelemetry detachContext: currentContextToken.
-	currentContextToken := nil.
-	self finishCapturedSpanMarkingSuccess: false.
+	state ifNotNil: [
+			OpenTelemetry detachContext: state value.
+			self finishSpan: state key markingSuccess: false ].
 	^ nil
 ]
 
 { #category : 'evaluating' }
-OTMethodProxySpanTestInstrumentation class >> afterExecutionWithReceiver: receiver arguments: arguments returnValue: returnValue [
+OTMethodProxySpanTestInstrumentation class >> afterExecutionWithReceiver: receiver arguments: arguments returnValue: returnValue state: state [
 
-	suppressed ifTrue: [ ^ suppressed := false ].
-	OpenTelemetry detachContext: currentContextToken.
-	currentContextToken := nil.
-	self finishCapturedSpanMarkingSuccess: true.
+	state ifNotNil: [
+			OpenTelemetry detachContext: state value.
+			self finishSpan: state key markingSuccess: true ].
 	^ returnValue
+]
+
+{ #category : 'configuring' }
+OTMethodProxySpanTestInstrumentation class >> allowNestedSpans [
+	"Start a span in every call, even nested in another one."
+
+	instrumenter spanSuppressionStrategy: [ :span :kind | false ]
 ]
 
 { #category : 'evaluating' }
 OTMethodProxySpanTestInstrumentation class >> beforeExecutionWithReceiver: receiver arguments: arguments [
+	"Answer the state of this call: the span it started and the token of the context that makes that span current, or nil when the span is suppressed."
 
-	| request |
+	| request span |
 	request := thisContext sender method.
-	(suppressed := (instrumenter shouldStartUnder: OTSpan current request: request) not) ifTrue: [
+	(instrumenter shouldStartUnder: OTSpan current request: request) ifFalse: [
 			capturedSpan := OTSpan current.
-			^ capturedSpan attributeAt: 'suppressed' put: true ].
-	capturedSpan := instrumenter startRequest: request.
-	currentContextToken := OpenTelemetry attachContext: (OpenTelemetry currentContext withSpan: capturedSpan).
-	capturedSpan attributeAt: 'enter' put: #OK
+			capturedSpan attributeAt: 'suppressed' put: true.
+			^ nil ].
+	span := instrumenter startRequest: request.
+	capturedSpan := span.
+	span attributeAt: 'enter' put: #OK.
+	^ span -> (OpenTelemetry attachContext: (OpenTelemetry currentContext withSpan: span))
 ]
 
 { #category : 'instrumenting' }
@@ -74,11 +80,12 @@ OTMethodProxySpanTestInstrumentation class >> defineInstrumenter [
 ]
 
 { #category : 'private' }
-OTMethodProxySpanTestInstrumentation class >> finishCapturedSpanMarkingSuccess: aBoolean [
+OTMethodProxySpanTestInstrumentation class >> finishSpan: aSpan markingSuccess: aBoolean [
 
-	capturedSpan attributeAt: 'exit' put: #OK.
-	(aBoolean and: [ capturedSpan status = OTSpan unset ]) ifTrue: [ capturedSpan setStatus: OTSpan ok ].
-	instrumenter end: capturedSpan
+	capturedSpan := aSpan.
+	aSpan attributeAt: 'exit' put: #OK.
+	(aBoolean and: [ aSpan status = OTSpan unset ]) ifTrue: [ aSpan setStatus: OTSpan ok ].
+	instrumenter end: aSpan
 ]
 
 { #category : 'matching' }
@@ -97,7 +104,5 @@ OTMethodProxySpanTestInstrumentation class >> packageMatcher [
 OTMethodProxySpanTestInstrumentation class >> reset [
 
 	super reset.
-	capturedSpan := nil.
-	suppressed := false.
-	currentContextToken := nil
+	capturedSpan := nil
 ]
