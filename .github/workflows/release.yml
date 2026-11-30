@@ -1,0 +1,122 @@
+# Written by pharo-release-tools, from its release/ directory: change it there.
+#
+# Releases the version this repository declares, once CI passes on main and
+# that version has no tag yet. A person decides the version and merges the
+# pull request that declares it; nothing else releases.
+#
+# What only this repository knows is under .github/release/:
+#   version        prints the declared version (required)
+#   before, after  run around the release's creation, with VERSION, TAG,
+#                  RELEASE_SHA and the app's token as GH_TOKEN
+#   repositories   one per line, what else that token may reach
+name: Release
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+# One release run at a time: two commits landing on main in quick succession
+# would otherwise both find no tag for the version and both try to create it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Only CI on a push to this repository's main releases. A pull request's
+    # run names its own branch, which a fork may call main.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Require main
+        env:
+          RELEASE_BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+        run: |
+          if [ "$RELEASE_BRANCH" != "main" ]; then
+            echo "Run this workflow from main." >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+
+      - name: Read the declared version
+        id: version
+        run: bash .github/release/check.sh release
+
+      # A run started by hand has no CI run behind it to have passed.
+      - name: Verify CI
+        if: steps.version.outputs.should_release == 'true' && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed="$(gh run list --commit "$RELEASE_SHA" --workflow CI --status success --json databaseId --jq length)"
+          if [ "$passed" -eq 0 ]; then
+            echo "CI must pass on $RELEASE_SHA before it is released." >&2
+            exit 1
+          fi
+
+      - name: Name what the token reaches
+        if: steps.version.outputs.should_release == 'true'
+        id: reach
+        run: |
+          {
+            echo 'repositories<<END'
+            echo "${GITHUB_REPOSITORY#*/}"
+            if [ -f .github/release/repositories ]; then
+              grep -vE '^[[:space:]]*(#|$)' .github/release/repositories
+            fi
+            echo END
+          } >> "$GITHUB_OUTPUT"
+
+      # Made by the app, the release is the app's, and its `published` event
+      # starts the publish. Made with the workflow's own token, it would be
+      # github-actions[bot]'s and start nothing.
+      - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        if: steps.version.outputs.should_release == 'true'
+        id: app-token
+        with:
+          app-id: ${{ secrets.AUTOMATION_APP_ID }}
+          private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.reach.outputs.repositories }}
+
+      - name: Before the release
+        if: steps.version.outputs.should_release == 'true' && hashFiles('.github/release/before') != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: bash .github/release/before
+
+      # No --title: --generate-notes names the release as well as writing its
+      # body.
+      - name: Create the release
+        if: steps.version.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: gh release create "$TAG" --target "$RELEASE_SHA" --generate-notes
+
+      - name: After the release
+        if: steps.version.outputs.should_release == 'true' && hashFiles('.github/release/after') != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: bash .github/release/after

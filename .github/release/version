@@ -1,0 +1,4 @@
+# Prints the version OTTracerProvider class >> sdkVersion answers, which spans
+# report as the SDK's and the release pull request sets: the whole literal, so
+# that a prerelease reads as one.
+sed -nE "/^OTTracerProvider class >> sdkVersion \[\$/,/^\]\$/ s/^\t\^ '([^']*)'\$/\1/p" src/OpenTelemetry-Traces/OTTracerProvider.class.st
