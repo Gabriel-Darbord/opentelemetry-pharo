@@ -39,6 +39,8 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
+    # A hung step ends here rather than at GitHub's six-hour limit.
+    timeout-minutes: 10
     env:
       RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
