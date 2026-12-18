@@ -8,7 +8,7 @@ The intent is to keep the main implementation effort focused on required
 OpenTelemetry behavior while preserving a concrete backlog for later exporter
 improvements.
 
-## Deferred Development-Status Format Work
+## Deferred Format Work
 
 The remaining notable Prometheus work is now mostly about richer output
 formats, not exporter configuration surface.
@@ -28,7 +28,9 @@ This would require:
 ### Exponential histogram export to Prometheus native histograms
 
 The compatibility specification describes how cumulative OpenTelemetry
-Exponential Histograms can be converted to Prometheus Native Histograms.
+Exponential Histograms are converted to Prometheus Native Histograms. This
+conversion is stable since specification `v1.64.0`, but a Prometheus exporter
+only MAY export exponential histograms, which the text format cannot carry.
 
 This remains deferred because it depends on native histogram protocol support,
 downscaling behavior, and exporter formatting work that is broader than the

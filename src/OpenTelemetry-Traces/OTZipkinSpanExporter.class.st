@@ -1,5 +1,7 @@
 "
 I am an exporter specifically for the [Zipkin](https://zipkin.io/) distributed tracing system.
+
+I am deprecated: OpenTelemetry specification v1.64.0 removed the Zipkin exporter, and I follow the v1.63.0 text. Export OTLP instead, to Zipkin's OTLP ingestion or to a Collector.
 "
 Class {
 	#name : 'OTZipkinSpanExporter',

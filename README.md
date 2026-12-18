@@ -1,9 +1,4 @@
-[![Pharo version](https://img.shields.io/badge/Pharo-10-%23aac9ff.svg)](https://github.com/pharo-project/pharo)
-[![Pharo version](https://img.shields.io/badge/Pharo-11-%23aac9ff.svg)](https://github.com/pharo-project/pharo)
-[![Pharo version](https://img.shields.io/badge/Pharo-12-%23aac9ff.svg)](https://github.com/pharo-project/pharo)
-[![Pharo version](https://img.shields.io/badge/Pharo-13-%23aac9ff.svg)](https://github.com/pharo-project/pharo)
-[![Pharo version](https://img.shields.io/badge/Pharo-14-%23aac9ff.svg)](https://github.com/pharo-project/pharo)
-[![Pharo version](https://img.shields.io/badge/Pharo-15-%23aac9ff.svg)](https://github.com/pharo-project/pharo)
+[![Pharo version](https://img.shields.io/badge/Pharo-10--15-%23aac9ff.svg)](https://github.com/pharo-project/pharo)
 ![Build Info](https://github.com/Gabriel-Darbord/opentelemetry-pharo/workflows/CI/badge.svg)
 [![Coverage Status](https://coveralls.io/repos/github/Gabriel-Darbord/opentelemetry-pharo/badge.svg?branch=main)](https://coveralls.io/github/Gabriel-Darbord/opentelemetry-pharo?branch=main)
 
@@ -20,7 +15,7 @@ The repository currently ships:
 - metrics API and SDK
 - baggage and text-map propagation
 - OTLP exporters over HTTP JSON, HTTP protobuf, and gRPC
-- Zipkin export
+- Zipkin export (deprecated)
 
 ## Specification Compliance
 
@@ -28,7 +23,7 @@ The repository currently ships:
 
 For the repository features currently shipped, the applicable OpenTelemetry
 `MUST`, `MUST NOT`, `SHOULD`, and `SHOULD NOT` requirements are implemented
-against OpenTelemetry Specification `v1.63.0`.
+against OpenTelemetry Specification `v1.64.0`.
 
 The remaining known gaps are optional Prometheus native histogram `MAY` items.
 

@@ -171,17 +171,6 @@ OTPrometheusTextEncoder >> isPrometheusNameStartCharacter: aCharacter [
 ]
 
 { #category : 'private - formatting' }
-OTPrometheusTextEncoder >> jobLabelForResource: anOTResource [
-
-	| namespace serviceName |
-	namespace := anOTResource attributeAt: 'service.namespace' ifAbsent: [ '' ].
-	serviceName := anOTResource attributeAt: 'service.name' ifAbsent: [ '' ].
-	namespace isEmpty ifTrue: [ ^ serviceName ].
-	serviceName isEmpty ifTrue: [ ^ namespace ].
-	^ namespace , '/' , serviceName
-]
-
-{ #category : 'private - formatting' }
 OTPrometheusTextEncoder >> joinValues: someValues [
 
 	^ String streamContents: [ :stream |
@@ -298,14 +287,6 @@ OTPrometheusTextEncoder >> pointLabels: someAttributes resource: anOTResource sc
 ]
 
 { #category : 'private - formatting' }
-OTPrometheusTextEncoder >> prometheusBoundaryStringFor: aNumber [
-
-	aNumber = Float infinity ifTrue: [ ^ '+Inf' ].
-	aNumber = Float negativeInfinity ifTrue: [ ^ '-Inf' ].
-	^ aNumber printString
-]
-
-{ #category : 'private - formatting' }
 OTPrometheusTextEncoder >> prometheusExemplarLabelLimitForFormat: aFormatSymbol [
 
 	^ aFormatSymbol = #openMetricsText100
@@ -347,6 +328,39 @@ OTPrometheusTextEncoder >> prometheusExemplarLabelsFor: anOTMetricExemplar forma
 ]
 
 { #category : 'private - formatting' }
+OTPrometheusTextEncoder >> prometheusExponentNotationForDigits: aString exponent: anInteger [
+	"Render the digits of aString as d.ddd times ten to anInteger, as Go's %e does, with at least two exponent digits."
+
+	^ String streamContents: [ :stream |
+			  stream nextPut: aString first.
+			  aString size > 1 ifTrue: [
+					  stream
+						  nextPut: $.;
+						  nextPutAll: aString allButFirst ].
+			  stream
+				  nextPut: $e;
+				  nextPut: (anInteger < 0
+						   ifTrue: [ $- ]
+						   ifFalse: [ $+ ]).
+			  anInteger abs < 10 ifTrue: [ stream nextPut: $0 ].
+			  stream print: anInteger abs ]
+]
+
+{ #category : 'private - formatting' }
+OTPrometheusTextEncoder >> prometheusFixedNotationForDigits: aString pointPosition: anInteger [
+	"Render 0.aString times ten to anInteger without an exponent."
+
+	^ String streamContents: [ :stream |
+			  anInteger <= 0
+				  ifTrue: [ stream nextPut: $0 ]
+				  ifFalse: [ 1 to: anInteger do: [ :index | stream nextPut: (aString at: index ifAbsent: [ $0 ]) ] ].
+			  aString size > anInteger ifTrue: [
+					  stream nextPut: $..
+					  anInteger negated timesRepeat: [ stream nextPut: $0 ].
+					  stream nextPutAll: (aString allButFirst: (anInteger max: 0)) ] ]
+]
+
+{ #category : 'private - formatting' }
 OTPrometheusTextEncoder >> prometheusGaugeLikeMetricTypeFor: anOTMetricData format: aFormatSymbol [
 
 	| hint |
@@ -383,6 +397,40 @@ OTPrometheusTextEncoder >> prometheusLabelNameFor: aString [
 	^ self usesUnderscoreEscaping
 		  ifTrue: [ self normalizedPrometheusNameFrom: aString allowingColon: false ]
 		  ifFalse: [ aString asString ]
+]
+
+{ #category : 'private - formatting' }
+OTPrometheusTextEncoder >> prometheusLabelNumberFor: aNumber [
+	"Render an le or quantile label value as an OpenMetrics canonical number: Go's shortest %g, with .0 appended when it has neither a decimal point nor an exponent."
+
+	| digits exponentIndex float pointIndex printed rendered scale |
+	float := aNumber asFloat.
+	float isNaN ifTrue: [ ^ 'NaN' ].
+	float isInfinite ifTrue: [
+			^ float > 0
+				  ifTrue: [ '+Inf' ]
+				  ifFalse: [ '-Inf' ] ].
+	float isZero ifTrue: [ ^ '0.0' ].
+	printed := float abs storeString.
+	exponentIndex := printed indexOf: $e.
+	scale := 0.
+	exponentIndex > 0 ifTrue: [
+			scale := (printed copyFrom: exponentIndex + 1 to: printed size) asInteger.
+			printed := printed copyFrom: 1 to: exponentIndex - 1 ].
+	pointIndex := printed indexOf: $. ifAbsent: [ printed size + 1 ].
+	digits := printed reject: [ :each | each = $. ].
+	scale := scale + pointIndex - 1.
+	[ digits first = $0 ] whileTrue: [
+			digits := digits allButFirst.
+			scale := scale - 1 ].
+	[ digits last = $0 ] whileTrue: [ digits := digits allButLast ].
+	rendered := (scale - 1 < -4 or: [ scale - 1 >= 6 ])
+		            ifTrue: [ self prometheusExponentNotationForDigits: digits exponent: scale - 1 ]
+		            ifFalse: [ self prometheusFixedNotationForDigits: digits pointPosition: scale ].
+	(rendered includesAny: '.e') ifFalse: [ rendered := rendered , '.0' ].
+	^ float < 0
+		  ifTrue: [ '-' , rendered ]
+		  ifFalse: [ rendered ]
 ]
 
 { #category : 'private - formatting' }
@@ -570,8 +618,20 @@ OTPrometheusTextEncoder >> prometheusValueForGaugeLikePoint: anOTNumberDataPoint
 
 { #category : 'private - formatting' }
 OTPrometheusTextEncoder >> prometheusValueStringFor: aNumber [
+	"Render a sample or exemplar value as Prometheus parses it: an integer as it is, any other number as a float, with NaN, +Inf and -Inf."
 
-	^ aNumber printString
+	| float |
+	aNumber isInteger ifTrue: [ ^ aNumber printString ].
+	float := aNumber asFloat.
+	float isNaN ifTrue: [ ^ 'NaN' ].
+	float isInfinite ifTrue: [
+			^ float > 0
+				  ifTrue: [ '+Inf' ]
+				  ifFalse: [ '-Inf' ] ].
+	float isZero ifTrue: [ ^ '0.0' ].
+	^ float < 0
+		  ifTrue: [ '-' , float negated storeString ]
+		  ifFalse: [ float storeString ]
 ]
 
 { #category : 'private - formatting' }
@@ -698,7 +758,7 @@ OTPrometheusTextEncoder >> sampleSpecificationsForHistogram: anOTHistogramMetric
 					sampleSpecifications add: (self
 							 sampleSpecificationNamed: bucketMetricName
 							 labels:
-							 (self labelsByAdding: 'le' value: (self prometheusBoundaryStringFor: (eachPoint explicitBounds at: index)) to: baseLabels)
+							 (self labelsByAdding: 'le' value: (self prometheusLabelNumberFor: (eachPoint explicitBounds at: index)) to: baseLabels)
 							 value: cumulative
 							 exemplar: (bucketExemplars at: index ifAbsent: [ nil ])) ].
 			cumulative := cumulative + (eachPoint bucketCounts at: eachPoint explicitBounds size + 1 ifAbsent: [ 0 ]).
@@ -753,7 +813,7 @@ OTPrometheusTextEncoder >> sampleSpecificationsForSummary: anOTSummaryMetricData
 			eachPoint quantileValues do: [ :eachQuantile |
 					sampleSpecifications add: (self
 							 sampleSpecificationNamed: metricName
-							 labels: (self labelsByAdding: 'quantile' value: (self prometheusValueStringFor: eachQuantile quantile) to: baseLabels)
+							 labels: (self labelsByAdding: 'quantile' value: (self prometheusLabelNumberFor: eachQuantile quantile) to: baseLabels)
 							 value: eachQuantile value) ].
 			sampleSpecifications
 				add: (self sampleSpecificationNamed: sumMetricName labels: baseLabels value: eachPoint sum);
@@ -885,7 +945,7 @@ OTPrometheusTextEncoder >> writeHistogram: anOTHistogramMetricData on: aStream [
 					self
 						writeSampleNamed: bucketName
 						labels:
-						(self labelsByAdding: 'le' value: (self prometheusBoundaryStringFor: (eachPoint explicitBounds at: index)) to: baseLabels)
+						(self labelsByAdding: 'le' value: (self prometheusLabelNumberFor: (eachPoint explicitBounds at: index)) to: baseLabels)
 						value: cumulative
 						on: aStream ].
 			cumulative := cumulative + (eachPoint bucketCounts at: eachPoint explicitBounds size + 1 ifAbsent: [ 0 ]).
@@ -1183,7 +1243,7 @@ OTPrometheusTextEncoder >> writeSummary: anOTSummaryMetricData on: aStream [
 			eachPoint quantileValues do: [ :eachQuantile |
 					self
 						writeSampleNamed: metricName
-						labels: (self labelsByAdding: 'quantile' value: (self prometheusValueStringFor: eachQuantile quantile) to: baseLabels)
+						labels: (self labelsByAdding: 'quantile' value: (self prometheusLabelNumberFor: eachQuantile quantile) to: baseLabels)
 						value: eachQuantile value
 						on: aStream ].
 			self
@@ -1205,9 +1265,6 @@ OTPrometheusTextEncoder >> writeTargetInfoFor: anOTResource on: aStream [
 	anOTResource ifNil: [ ^ self ].
 	anOTResource isEmpty ifTrue: [ ^ self ].
 	rawLabels := OrderedCollection new.
-	rawLabels
-		add: 'job' -> (self jobLabelForResource: anOTResource);
-		add: 'instance' -> (self prometheusStringValueFor: (anOTResource attributeAt: 'service.instance.id' ifAbsent: [ '' ])).
 	anOTResource allAttributes associationsDo: [ :each |
 		rawLabels add: each key asString -> (self prometheusStringValueFor: each value) ].
 	self

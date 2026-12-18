@@ -132,9 +132,11 @@ OTOtlpHttpProtobufLogRecordExporterTest >> testExportSucceedsAgainstLocalHttpSer
 					response entity contentType: 'application/x-protobuf' asZnMimeType.
 					response ].
 			configuration endpoint: (server localUrl
+					 host: '127.0.0.1';
 					 addPathSegment: 'v1';
 					 addPathSegment: 'logs';
 					 yourself) asString.
+			configuration timeoutMillis: 30000.
 			exporter := OTOtlpHttpProtobufLogRecordExporter configuration: configuration.
 			self withRetrySleepsAndWarningsDo: [ :retrySleeps :warnings |
 					self assert: (exporter export: { self sampleLogRecord }).

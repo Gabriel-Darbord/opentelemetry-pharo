@@ -109,12 +109,13 @@ OTTraceState class >> isValidOtelSubkey: aString [
 
 { #category : 'private' }
 OTTraceState class >> isValidOtelSubvalue: aString [
+	"A value of the ot entry may be empty, and holds ASCII letters, digits, dots, underscores and dashes."
 
 	| normalized |
 	normalized := self validationStringFrom: aString.
 	normalized ifNil: [ ^ false ].
-	normalized isEmpty ifTrue: [ ^ false ].
-	^ normalized allSatisfy: [ :each | each isDigit or: [ each isLetter or: [ '._-' includes: each ] ] ]
+	^ normalized allSatisfy: [ :each |
+		  (each between: $a and: $z) or: [ (each between: $A and: $Z) or: [ each isDigit or: [ '._-' includes: each ] ] ] ]
 ]
 
 { #category : 'private' }
@@ -256,7 +257,6 @@ OTTraceState class >> parseOtelListMember: aString into: anOrderedDictionary [
 	| key normalizedValue separator value |
 	separator := aString indexOf: $: ifAbsent: [ ^ false ].
 	separator = 1 ifTrue: [ ^ false ].
-	separator = aString size ifTrue: [ ^ false ].
 	(aString indexOf: $: startingAt: separator + 1 ifAbsent: [ 0 ]) > 0 ifTrue: [ ^ false ].
 	key := aString copyFrom: 1 to: separator - 1.
 	value := aString copyFrom: separator + 1 to: aString size.
