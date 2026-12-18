@@ -320,7 +320,7 @@ Available built-in exporters include:
 - `OTOtlpHttpProtobufSpanExporter` (default autoconfigured exporter)
 - `OTOtlpHttpJsonSpanExporter`
 - `OTConsoleSpanExporter`
-- `OTZipkinSpanExporter`
+- `OTZipkinSpanExporter` (deprecated)
 - `OTOtlpJsonFileSpanExporter`
 - `OTJSONFileSpanExporter`
 - `OTSTONFileSpanExporter`
@@ -408,6 +408,14 @@ and `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT=0` mean "no timeout".
 Zipkin trace export uses the same timeout interpretation:
 `OTEL_EXPORTER_ZIPKIN_TIMEOUT=0` means "no timeout", while invalid values fall
 back to the default timeout with a diagnostic warning.
+
+`OTZipkinSpanExporter` is deprecated. OpenTelemetry specification `v1.64.0`
+removed the Zipkin exporter, so this exporter follows the last text that
+defined it, in `v1.63.0`. It keeps working, with `OTEL_TRACES_EXPORTER=zipkin`,
+`OTEL_EXPORTER_ZIPKIN_ENDPOINT` and `OTEL_EXPORTER_ZIPKIN_TIMEOUT`. To move
+away from it, export OTLP to Zipkin's
+[OTLP ingestion](https://github.com/openzipkin-contrib/zipkin-otel), or to a
+Collector with its Zipkin exporter.
 
 If you change exporter-related environment variables at runtime, reset the
 singleton objects before reading them again:

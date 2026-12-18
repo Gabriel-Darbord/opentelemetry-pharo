@@ -91,6 +91,17 @@ OTTraceStateTest >> testParsingAcceptsHeaderAtMaximumLength [
 ]
 
 { #category : 'tests' }
+OTTraceStateTest >> testParsingAndUpdatingKeepUnknownOtelSubkeysWithEmptyValues [
+
+	| traceState |
+	traceState := OTTraceState fromHeader: 'vendor=one,ot=th:c;rv:6e6d1a75832a2f;x:'.
+	self assert: traceState asHeaderValue equals: 'vendor=one,ot=th:c;rv:6e6d1a75832a2f;x:'.
+	self assert: (traceState otelValueAt: 'x') equals: ''.
+	self assert: (traceState withOtelValueAt: 'k1' put: '13') asHeaderValue equals: 'ot=th:c;rv:6e6d1a75832a2f;x:;k1:13,vendor=one'.
+	self assert: (OTTraceState fromHeader: 'ot=th:') asHeaderValue equals: ''
+]
+
+{ #category : 'tests' }
 OTTraceStateTest >> testParsingCanonicalizesOpenTelemetryThresholdSubvalues [
 
 	| examples |

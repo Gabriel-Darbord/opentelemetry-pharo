@@ -535,9 +535,9 @@ OTPrometheusTextEncoderTest >> testEncodeSnapshotEmitsHistogramExemplarsPerBucke
 		            collectedAt: DateAndTime unixEpoch.
 	text := encoder encodeSnapshot: snapshot format: #openMetricsText100.
 	self assert: (self occurrencesOfSubstring: ' # {' in: text) equals: 3.
-	self assert: (text includesSubstring: 'le="10"').
+	self assert: (text includesSubstring: 'le="10.0"').
 	self assert: (text includesSubstring: '# {} 7 1520879607.789').
-	self assert: (text includesSubstring: 'le="20"').
+	self assert: (text includesSubstring: 'le="20.0"').
 	self assert: (text includesSubstring: '# {} 15 1520879608.123').
 	self assert: (text includesSubstring: 'le="+Inf"').
 	self assert: (text includesSubstring: '# {} 25 1520879608.456')
@@ -852,6 +852,69 @@ OTPrometheusTextEncoderTest >> testEncodeSnapshotWritesAtMostOneTargetInfoMetric
 ]
 
 { #category : 'tests' }
+OTPrometheusTextEncoderTest >> testEncodeSnapshotWritesCanonicalHistogramBoundaries [
+
+	| metric point snapshot |
+	point := OTHistogramDataPoint
+		         attributes: #(  )
+		         count: 0
+		         sum: 0
+		         min: nil
+		         max: nil
+		         explicitBounds: #( 0 0.00001 0.0001 1 100000 1000000 1.1e23 )
+		         bucketCounts: #( 0 0 0 0 0 0 0 0 )
+		         startTimestamp: DateAndTime unixEpoch
+		         timestamp: DateAndTime unixEpoch.
+	metric := OTHistogramMetricData new.
+	metric
+		instrumentationScope: self sampleScope;
+		name: 'foo';
+		points: { point };
+		temporality: #cumulative.
+	snapshot := OTMetricSnapshot
+		            resource: OTResource empty
+		            measurements: #(  )
+		            metrics: { metric }
+		            collectedAt: DateAndTime unixEpoch.
+	#( #prometheusText004 #openMetricsText100 ) do: [ :format |
+			| text |
+			text := encoder encodeSnapshot: snapshot format: format.
+			#( 'le="0.0"' 'le="1e-05"' 'le="0.0001"' 'le="1.0"' 'le="100000.0"' 'le="1e+06"' 'le="1.1e+23"' 'le="+Inf"' ) do: [ :each |
+				self assert: (text includesSubstring: each) description: format , ' lacks ' , each ] ]
+]
+
+{ #category : 'tests' }
+OTPrometheusTextEncoderTest >> testEncodeSnapshotWritesCanonicalSummaryQuantiles [
+
+	| metric point snapshot |
+	point := OTSummaryDataPoint
+		         attributes: #(  )
+		         count: 2
+		         sum: 3.0
+		         quantileValues: {
+				         (OTSummaryQuantileValue quantile: 0 value: 1).
+				         (OTSummaryQuantileValue quantile: 0.99 value: 2).
+				         (OTSummaryQuantileValue quantile: 1 value: 3) }
+		         startTimestamp: DateAndTime unixEpoch
+		         timestamp: DateAndTime unixEpoch.
+	metric := OTSummaryMetricData new.
+	metric
+		instrumentationScope: self sampleScope;
+		name: 'foo';
+		points: { point }.
+	snapshot := OTMetricSnapshot
+		            resource: OTResource empty
+		            measurements: #(  )
+		            metrics: { metric }
+		            collectedAt: DateAndTime unixEpoch.
+	#( #prometheusText004 #openMetricsText100 ) do: [ :format |
+			| text |
+			text := encoder encodeSnapshot: snapshot format: format.
+			#( 'quantile="0.0"' 'quantile="0.99"' 'quantile="1.0"' ) do: [ :each |
+				self assert: (text includesSubstring: each) description: format , ' lacks ' , each ] ]
+]
+
+{ #category : 'tests' }
 OTPrometheusTextEncoderTest >> testEncodeSnapshotWritesCountersScopeLabelsAndTargetInfo [
 
 	| metric point snapshot text |
@@ -883,8 +946,8 @@ OTPrometheusTextEncoderTest >> testEncodeSnapshotWritesCountersScopeLabelsAndTar
 	self assert: (text includesSubstring: 'otel_scope_schema_url="https://scope.example/schema"').
 	self assert: (text includesSubstring: 'otel_scope_scope_key="scope-value"').
 	self assert: (text includesSubstring: 'target_info{').
-	self assert: (text includesSubstring: 'job="shop/demo"').
-	self assert: (text includesSubstring: 'instance="pharo-1"')
+	self assert: (text includesSubstring: 'service_namespace="shop"').
+	self deny: ((text lines detect: [ :each | each beginsWith: 'target_info{' ]) includesSubstring: 'job=')
 ]
 
 { #category : 'tests' }
@@ -917,9 +980,9 @@ OTPrometheusTextEncoderTest >> testEncodeSnapshotWritesHistogramBucketsCumulativ
 	text := encoder encodeSnapshot: snapshot.
 	self assert: (text includesSubstring: '# TYPE request_duration_milliseconds histogram').
 	self assert: (text includesSubstring: 'request_duration_milliseconds_bucket{').
-	self assert: (text includesSubstring: 'le="10"').
+	self assert: (text includesSubstring: 'le="10.0"').
 	self assert: (text includesSubstring: '} 2').
-	self assert: (text includesSubstring: 'le="20"').
+	self assert: (text includesSubstring: 'le="20.0"').
 	self assert: (text includesSubstring: '} 5').
 	self assert: (text includesSubstring: 'le="+Inf"').
 	self assert: (text includesSubstring: '} 10').
@@ -958,6 +1021,34 @@ OTPrometheusTextEncoderTest >> testEncodeSnapshotWritesNoExplicitMetricTimestamp
 	self assert: (openMetricsText includesSubstring: 'requests{method="GET"} 7').
 	self deny: (prometheusText includesSubstring: 'requests{method="GET"} 7 1520879607.789').
 	self deny: (openMetricsText includesSubstring: 'requests{method="GET"} 7 1520879607.789')
+]
+
+{ #category : 'tests' }
+OTPrometheusTextEncoderTest >> testEncodeSnapshotWritesNonIntegerAndNonFiniteSampleValuesAsFloats [
+
+	| metric snapshot text |
+	metric := OTGaugeMetricData new.
+	metric
+		instrumentationScope: self sampleScope;
+		name: 'foo';
+		points: ({
+				 (1 / 2).
+				 Float infinity.
+				 Float negativeInfinity.
+				 (-3 / 4) } collectWithIndex: [ :value :index |
+						 OTNumberDataPoint
+							 attributes: { ('index' -> index) }
+							 value: value
+							 startTimestamp: DateAndTime unixEpoch
+							 timestamp: DateAndTime unixEpoch ]).
+	snapshot := OTMetricSnapshot
+		            resource: OTResource empty
+		            measurements: #(  )
+		            metrics: { metric }
+		            collectedAt: DateAndTime unixEpoch.
+	text := encoder encodeSnapshot: snapshot.
+	#( '} 0.5' '} +Inf' '} -Inf' '} -0.75' ) do: [ :each |
+		self assert: (text includesSubstring: each) ]
 ]
 
 { #category : 'tests' }
@@ -1042,4 +1133,17 @@ OTPrometheusTextEncoderTest >> testEncodeSnapshotWritesSummaryQuantilesCountAndS
 	self assert: (text includesSubstring: 'quantile="0.9"} 2.5').
 	self assert: (text includesSubstring: 'request_duration_milliseconds_sum{').
 	self assert: (text includesSubstring: 'request_duration_milliseconds_count{')
+]
+
+{ #category : 'tests' }
+OTPrometheusTextEncoderTest >> testEncodeSnapshotWritesTargetInfoWithResourceAttributesOnly [
+
+	| snapshot text |
+	snapshot := OTMetricSnapshot
+		            resource: self sampleResource
+		            measurements: #(  )
+		            metrics: #(  )
+		            collectedAt: DateAndTime unixEpoch.
+	text := encoder encodeSnapshot: snapshot.
+	self assert: (text lines includes: 'target_info{service_instance_id="pharo-1",service_name="demo",service_namespace="shop"} 1')
 ]

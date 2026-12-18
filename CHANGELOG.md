@@ -1,5 +1,30 @@
 # Changelog
 
+## v1.6.0
+
+Follows OpenTelemetry specification v1.64.0.
+
+- Prometheus and OpenMetrics output writes `le` and `quantile` label values as
+  OpenMetrics canonical numbers: `le="1.0"` instead of `le="1"`, and
+  `le="1e-05"` instead of `le="1.0e-5"`. A series scraped before and after
+  this version may change its identity in a store that does not normalize
+  these labels.
+- The `target_info` metric of Prometheus and OpenMetrics output holds the
+  resource attributes only. It also had `job` and `instance` labels, which
+  only exporters that aggregate several targets add.
+- Prometheus and OpenMetrics output writes a sample or exemplar value that is
+  neither an integer nor a float, such as a fraction, as a float, and writes
+  an infinite value as `+Inf` or `-Inf`. It wrote `(1/2)` or
+  `Float infinity`, which a scrape rejects.
+- TraceState keeps an unknown `ot` sub-key whose value is empty, such as
+  `x:` in `ot=th:c;x:`. It dropped the whole `ot` entry. The letters of an
+  `ot` value are ASCII only, as the specification defines; others were
+  accepted.
+- `OTZipkinSpanExporter` is deprecated. The specification no longer defines
+  the Zipkin exporter, so it keeps following the v1.63.0 text, with
+  `OTEL_TRACES_EXPORTER=zipkin` and the `OTEL_EXPORTER_ZIPKIN_*` variables.
+  Export OTLP instead, to Zipkin's OTLP ingestion or to a Collector.
+
 ## v1.5.0
 
 - A process keeps the current context it set while other processes set
