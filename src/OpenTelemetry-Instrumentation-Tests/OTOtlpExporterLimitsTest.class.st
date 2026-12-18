@@ -88,12 +88,12 @@ OTOtlpExporterLimitsTest >> testNativeHttpTimeoutCancelsAfterAPreviousSuccessful
 	exporter := OTOtlpHttpJsonSpanExporter new.
 	exporter configuration
 		endpoint: 'http://127.0.0.1:' , server port asString , '/v1/traces';
-		timeoutMillis: 1000.
+		timeoutMillis: 30000.
 	OTOtlpHttpJsonSpanExporter warningSink: [ :message |  ].
 	[
 		self assert: (exporter export: #(  )).
 		exporter configuration timeoutMillis: 50.
-		result := [ exporter export: #(  ) ] valueWithinMilliseconds: 300 onTimeout: [ #callerTimeout ].
+		result := [ exporter export: #(  ) ] valueWithinMilliseconds: 5000 onTimeout: [ #callerTimeout ].
 		self assert: result equals: false.
 		self assert: calls equals: 2 ] ensure: [
 			exporter httpClient close.

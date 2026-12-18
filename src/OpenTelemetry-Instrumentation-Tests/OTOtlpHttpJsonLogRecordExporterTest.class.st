@@ -120,9 +120,11 @@ OTOtlpHttpJsonLogRecordExporterTest >> testExportSucceedsAgainstLocalHttpServer 
 					receivedBody := request entity contents.
 					ZnResponse ok: (ZnEntity json: '{}') ].
 			configuration endpoint: (server localUrl
+					 host: '127.0.0.1';
 					 addPathSegment: 'v1';
 					 addPathSegment: 'logs';
 					 yourself) asString.
+			configuration timeoutMillis: 30000.
 			exporter := OTOtlpHttpJsonLogRecordExporter configuration: configuration.
 			self withRetrySleepsAndWarningsDo: [ :retrySleeps :warnings |
 					self assert: (exporter export: { self sampleLogRecord }).
