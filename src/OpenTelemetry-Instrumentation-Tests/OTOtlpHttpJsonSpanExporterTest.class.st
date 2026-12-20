@@ -514,6 +514,15 @@ OTOtlpHttpJsonSpanExporterTest >> testNoRequestGoesOutWhileTheImageIsSaved [
 ]
 
 { #category : 'tests' }
+OTOtlpHttpJsonSpanExporterTest >> testPemFileBasedTlsOverridesAreSupportedOnUnixOnly [
+	"Reads the name of the operating system the image runs on, which the testable exporters replace."
+
+	self
+		assert: (OTOtlpHttpJsonSpanExporter configuration: configuration) platformSupportsPemFileBasedTlsOverrides
+		equals: Smalltalk os isUnix
+]
+
+{ #category : 'tests' }
 OTOtlpHttpJsonSpanExporterTest >> testPreparingForASnapshotClosesTheConnection [
 
 	self assert: (exporter export: { self sampleSpan }).

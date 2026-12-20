@@ -11,14 +11,23 @@ BaselineOfOpenTelemetry >> baseline: spec [
 	<baseline>
 	spec for: #common do: [ self baselineCommon: spec ].
 
-	spec for: #( 'pharo10.x' 'pharo11.x' ) do: [ self baselineBefore12: spec ].
-	spec for: #( 'pharo10.x' ) do: [ self baselineBefore11: spec ].
+	spec for: #( 'pharo9.x' 'pharo10.x' 'pharo11.x' ) do: [ self baselineBefore12: spec ].
+	spec for: #( 'pharo9.x' 'pharo10.x' ) do: [ self baselineBefore11: spec ].
+	spec for: #( 'pharo9.x' ) do: [ self baselineBefore10: spec ].
 	spec for: #( 'pharo12.x' 'pharo13.x' 'pharo14.x' 'pharo15.x' ) do: [ self baselinePharo12Plus: spec ].
 	spec for: #( 'pharo14.x' 'pharo15.x' ) do: [
 			spec package: 'OpenTelemetry-Compatibility-Pharo14Plus'.
 			spec
 				package: 'OpenTelemetry-Instrumentation-MetaLink'
 				with: [ spec requires: #( 'OpenTelemetry-Instrumentation' 'OpenTelemetry-Compatibility-Pharo14Plus' ) ] ]
+]
+
+{ #category : 'baselines' }
+BaselineOfOpenTelemetry >> baselineBefore10: spec [
+	"What Pharo 10 added, which the OTLP exporters of the traces package use."
+
+	spec package: 'OpenTelemetry-Compatibility-Before10'.
+	spec package: 'OpenTelemetry-Traces' with: [ spec requires: #( 'OpenTelemetry-Compatibility-Before10' ) ]
 ]
 
 { #category : 'baselines' }
