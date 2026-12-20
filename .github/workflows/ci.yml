@@ -21,6 +21,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - smalltalk: Pharo64-9.0
+            spec: .smalltalk.ston
+            coverage: false
           - smalltalk: Pharo64-10
             spec: .smalltalk.ston
             coverage: false

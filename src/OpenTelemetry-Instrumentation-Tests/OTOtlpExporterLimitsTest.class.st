@@ -238,9 +238,25 @@ OTOtlpExporterLimitsTest >> withRetryingExporter: exporterClass do: aBlock [
 ]
 
 { #category : 'private' }
+OTOtlpExporterLimitsTest >> withZincMaximumEntitySize: limit during: aBlock [
+	"Zinc reads its options from ZnCurrentOptions, and Pharo 9's from one dynamic variable each."
+
+	| environment |
+	environment := self class environment.
+	^ (environment at: #ZnCurrentOptions ifAbsent: [ nil ])
+		  ifNil: [ (environment at: #ZnMaximumEntitySize) value: limit during: aBlock ]
+		  ifNotNil: [ :currentOptions |
+				  currentOptions
+					  value: ((environment at: #ZnOptions) globalDefault copy
+							   at: #maximumEntitySize put: limit;
+							   yourself)
+					  during: aBlock ]
+]
+
+{ #category : 'private' }
 OTOtlpExporterLimitsTest >> zincResponseFromGzipped: aString limit: limit [
 
-	| bytes options wire |
+	| bytes wire |
 	bytes := ByteArray streamContents: [ :output |
 			         | zipper |
 			         zipper := GZipWriteStream on: output.
@@ -253,8 +269,5 @@ OTOtlpExporterLimitsTest >> zincResponseFromGzipped: aString limit: limit [
 					        ('HTTP/1.1 200 OK' , String crlf , 'Content-Type: application/json' , String crlf , 'Content-Encoding: gzip'
 					         , String crlf , 'Content-Length: ' , bytes size asString , String crlf , String crlf) utf8Encoded;
 				        nextPutAll: bytes ].
-	options := ZnOptions globalDefault copy
-		           at: #maximumEntitySize put: limit;
-		           yourself.
-	^ ZnCurrentOptions value: options during: [ ZnResponse readFrom: wire readStream ]
+	^ self withZincMaximumEntitySize: limit during: [ ZnResponse readFrom: wire readStream ]
 ]

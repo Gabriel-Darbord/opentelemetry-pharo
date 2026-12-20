@@ -27,6 +27,7 @@ work.
 
 The supported Pharo targets are:
 
+- Pharo 9
 - Pharo 10
 - Pharo 11
 - Pharo 12
@@ -34,10 +35,11 @@ The supported Pharo targets are:
 - Pharo 14
 - Pharo 15
 
-On Pharo 10 and 11, the `instrumentation` group has the MetaLink backend only.
+On Pharo 9, 10 and 11, the `instrumentation` group has the MetaLink backend only.
 
 Development uses Pharo 14. The CI matrix targets:
 
+- Pharo 9
 - Pharo 10
 - Pharo 11
 - Pharo 12

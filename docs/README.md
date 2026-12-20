@@ -42,6 +42,7 @@ Current scope:
 
 Supported Pharo range in the baseline:
 
+- Pharo 9
 - Pharo 10
 - Pharo 11
 - Pharo 12
@@ -49,7 +50,7 @@ Supported Pharo range in the baseline:
 - Pharo 14
 - Pharo 15
 
-On Pharo 10 and 11, the `instrumentation` group has the MetaLink backend only:
+On Pharo 9, 10 and 11, the `instrumentation` group has the MetaLink backend only:
 MethodProxies needs Pharo 12.
 
 Development uses Pharo 14. The CI matrix targets every version above.

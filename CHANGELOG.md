@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Pharo 9 is supported, and verified in CI. The baseline loads there the
+  compatibility packages it loads on Pharo 10, which bring what Pharo 10 and
+  11 lack. Without them, an OTLP export over HTTP failed to encode its
+  payload, because Pharo 9 has no `ZnUtils class>>#defaultJSONWriter`. A
+  package loaded on Pharo 9 only adds `VirtualMachine>>#operatingSystemName`,
+  which the OTLP exporters read before they use TLS file options.
+
 ## v1.6.0
 
 Follows OpenTelemetry specification v1.64.0.
