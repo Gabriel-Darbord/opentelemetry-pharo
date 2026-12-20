@@ -24,10 +24,10 @@ BaselineOfOpenTelemetry >> baseline: spec [
 
 { #category : 'baselines' }
 BaselineOfOpenTelemetry >> baselineBefore10: spec [
-	"What Pharo 10 added, on top of what Pharo 11 and 12 did."
+	"What Pharo 10 added, which the OTLP exporters of the traces package use."
 
 	spec package: 'OpenTelemetry-Compatibility-Before10'.
-	spec package: 'OpenTelemetry-Compatibility-Before11' with: [ spec requires: #( 'OpenTelemetry-Compatibility-Before10' ) ]
+	spec package: 'OpenTelemetry-Traces' with: [ spec requires: #( 'OpenTelemetry-Compatibility-Before10' ) ]
 ]
 
 { #category : 'baselines' }
