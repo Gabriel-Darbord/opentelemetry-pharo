@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.7.0
 
 - Pharo 9 is supported, and verified in CI. The baseline loads there the
   compatibility packages it loads on Pharo 10, which bring what Pharo 10 and
